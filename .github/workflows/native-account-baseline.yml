@@ -1,0 +1,70 @@
+name: Native account environment baseline (temporary)
+on:
+  push:
+    branches: ["lab/native-account-baseline-20261226"]
+    paths: [".github/workflows/native-account-baseline.yml", "tools/android-lab/native_account_baseline.py"]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
+    env:
+      LAB_RUNNER: ${{ runner.environment }}
+      LAB_API: ${{ matrix.api }}
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate the UI parser
+        run: python3 -B tools/android-lab/native_account_baseline.py --self-test
+      - name: Run separate clean Google Play AVD
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$LAB_RUNNER" == github-hosted ]]
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/native-account-avd"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          tools=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
+          image="system-images;android-$LAB_API;google_apis_playstore;x86_64"
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          "$tools" --install platform-tools emulator "$image" > "$RUNNER_TEMP/sdk-native.log" 2>&1
+          avd="$ANDROID_AVD_HOME/native.avd"
+          "$(dirname "$tools")/avdmanager" create avd --force --name native --path "$avd" --package "$image" --device pixel_6 <<< no
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$avd" "$LAB_API" > "$ANDROID_AVD_HOME/native.ini"
+          emulator -accel-check
+          adb start-server
+          emulator -avd native -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 4096 > "$RUNNER_TEMP/native-emulator.log" 2>&1 &
+          pid=$!
+          trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
+          boot=
+          for i in {1..100}; do
+            kill -0 "$pid" 2>/dev/null || exit 1
+            boot=$(timeout 6 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            [[ "$boot" == 1 ]] && break
+            sleep 3
+          done
+          [[ "$boot" == 1 && "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+          adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
+          adb -s emulator-5554 shell wm dismiss-keyguard
+          for pkg in com.android.vending com.google.android.gms com.google.android.gsf; do
+            adb -s emulator-5554 shell pm path "$pkg" | grep '^package:' >/dev/null
+          done
+          echo "API $LAB_API: CLEAN_GOOGLE_PLAY_ENVIRONMENT_BOOTED" | tee -a "$GITHUB_STEP_SUMMARY"
+          set +e
+          result=$(python3 -B tools/android-lab/native_account_baseline.py)
+          rc=$?
+          set -e
+          printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
