@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from play_store import callback_ms, startup_ms
+from play_store import callback_ms, setup_timings, startup_ms
 from play_store import Failed, SignInAttempt, crash_groups, security_sites, stable_store_tile, HOST
 from play_store import login_result, signals, outcome, screen_markers, visual_markers, crash_markers
 
@@ -17,6 +17,17 @@ class AccountFlow(unittest.TestCase):
         self.assertTrue({"SIGNATURE_INVALID", "SIGNATURE_MISSING", "SERVICE_INVALID",
                          "CHECKIN_TIMEOUT", "PRE_ADD_ERROR", "CHECKIN_FAILED"} <= seen)
         self.assertEqual(outcome("GOOGLE_ERROR_PAGE", seen, True), "CHECKIN_TIMEOUT")
+
+    def test_setup_timing_ignores_other_accounts_and_private_values(self):
+        data = """D/TS_ACCT( 57): Account preparation elapsedMs=0
+D/TS_ACCT( 57): onServiceConnected sample type=other bindElapsedMs=95
+D/TS_ACCT( 57): onServiceConnected component type=com.google bindElapsedMs=31
+D/TS_ACCT( 57): Account preparation elapsedMs=90"""
+        self.assertEqual(setup_timings(data),
+                         {"Account preparation": 0, "Authenticator connection": 31})
+        self.assertEqual(setup_timings("TS_ACCT: Account preparation elapsedMs=123456789"), {})
+        self.assertEqual(setup_timings("TS_ACCT: Account preparation elapsedMs=99@example.invalid"), {})
+        self.assertEqual(setup_timings("TS_ACCT: onServiceConnected c\n type=com.google bindElapsedMs=8"), {})
 
     def test_read_only_known_timing_fields(self):
         self.assertIsNone(startup_ms("WaitTime: 800\nActivity: private"))

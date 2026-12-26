@@ -20,8 +20,6 @@ import android.content.pm.ServiceInfo;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.content.res.XmlResourceParser;
-import android.database.Cursor;
-import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
@@ -694,79 +692,18 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         }.bind();
     }
 
-    // TwinSpace, 2026-11-29 (TS_ACCT): run the GMS sign-in
-    // diagnostics once per process (they don't change between
-    // addAccount retries).
-    private static boolean sGmsDiagnosticsLogged = false;
-
-    /**
-     * TwinSpace, 2026-11-29 (TS_ACCT): diagnostic only, runs once
-     * per process when addAccount for com.google is first called.
-     * Logs the GMS activities that could show the sign-in UI
-     * (class name contains AddAccount / MinuteMaid / Login) with
-     * their exported flags, and whether the Gservices provider
-     * resolves and returns an android_id. Only the PRESENCE of an
-     * android_id is logged, never the value. No behaviour change.
-     */
-    private void logGmsSignInDiagnostics(int userId) {
-        if (sGmsDiagnosticsLogged) return;
-        sGmsDiagnosticsLogged = true;
-        try {
-            PackageInfo pi = mPms.getPackageInfo("com.google.android.gms", PackageManager.GET_ACTIVITIES, userId);
-            if (pi == null || pi.activities == null) {
-                Log.e(TS_ACCT, "GMS activities lookup returned null (no PackageInfo/activities)");
-            } else {
-                boolean found = false;
-                for (android.content.pm.ActivityInfo ai : pi.activities) {
-                    if (ai == null || ai.name == null) continue;
-                    if (ai.name.contains("AddAccount") || ai.name.contains("MinuteMaid") || ai.name.contains("Login")) {
-                        found = true;
-                        Log.d(TS_ACCT, "GMS activity class=" + ai.name + " exported=" + ai.exported);
-                    }
-                }
-                if (!found) {
-                    Log.e(TS_ACCT, "GMS activities: no AddAccount/MinuteMaid/Login activity found");
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TS_ACCT, "GMS activities lookup FAILED " + e);
-        }
-        // Gservices: does content://com.google.android.gsf.gservices
-        // resolve and return an android_id? Log presence only.
-        boolean present = false;
-        try {
-            Uri uri = Uri.withAppendedPath(Uri.parse("content://com.google.android.gsf.gservices"), "android_id");
-            Cursor cursor = mContext.getContentResolver().query(uri, null, null, null, null);
-            if (cursor != null) {
-                try {
-                    present = cursor.moveToFirst() && cursor.getString(0) != null;
-                } finally {
-                    cursor.close();
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TS_ACCT, "GMS gservices query FAILED " + e);
-        }
-        Log.d(TS_ACCT, "GMS gservices android_id present=" + present);
-    }
-
     @Override
     public void addAccount(IAccountManagerResponse response, String accountType, String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch, Bundle optionsIn, int userId) throws RemoteException {
+        long requestedAt = SystemClock.elapsedRealtime();
         Log.d(TS_ACCT, "addAccount type=" + accountType + " user=" + userId + " expectLaunch=" + expectActivityLaunch);
-        if ("com.google".equals(accountType)) {
-            // Keep the event marker, never dump per-account options or caller details.
-            logGmsSignInDiagnostics(userId);
-        }
         if (response == null) throw new IllegalArgumentException("response is null");
         if (accountType == null) throw new IllegalArgumentException("accountType is null");
 
-
-
         final Bundle options = (optionsIn == null) ? new Bundle() : optionsIn;
-
-
-
         BUserAccounts accounts = getUserAccounts(userId);
+        if ("com.google".equals(accountType)) {
+            Log.d(TS_ACCT, "Account preparation elapsedMs=" + (SystemClock.elapsedRealtime() - requestedAt));
+        }
         new Session(accounts, response, accountType, expectActivityLaunch,
                 true , null ,
                 false , true ) {
@@ -775,11 +712,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                 Log.d(TS_ACCT, "IAccountAuthenticator.addAccount type=" + mAccountType);
                 mAuthenticator.addAccount(this, mAccountType, authTokenType, requiredFeatures,
                         options);
-                // TwinSpace, 2026-11-29 (TS_ACCT): the binder call
-                // above is synchronous -- if this line never appears,
-                // the GMS authenticator is hanging INSIDE addAccount.
-                // If it appears but onResult/onError never fire, the
-                // authenticator returned without calling back.
+                // Only the callback can confirm a result from the authenticator.
                 Log.d(TS_ACCT, "IAccountAuthenticator.addAccount RETURNED type=" + mAccountType);
             }
 
@@ -1716,7 +1649,11 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     private abstract class Session extends IAccountAuthenticatorResponse.Stub
             implements IBinder.DeathRecipient, ServiceConnection {
-        IAccountManagerResponse mResponse;
+        volatile IAccountManagerResponse mResponse;
+        // A service can be bound without ever providing an authenticator.
+        // Guard registration and completion with mSessions, never across IPC.
+        private boolean registered;
+        private volatile boolean closed;
         final String mAccountType;
         final boolean mExpectActivityLaunch;
         final long mCreationTime;
@@ -1798,23 +1735,15 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                 try {
                     response.asBinder().linkToDeath(this, 0 );
                 } catch (RemoteException e) {
-                    mResponse = null;
                     binderDied();
                 }
             }
         }
 
         IAccountManagerResponse getResponseAndClose() {
-            if (mResponse == null) {
-                
-                return null;
-            }
-            IAccountManagerResponse response = mResponse;
-            close(); 
-            return response;
+            return finishSession(false);
         }
 
-        
         protected boolean checkKeyIntent(int authUid, Intent intent) {
             
             
@@ -1840,29 +1769,34 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             }
         }
 
-        private void close() {
-            stopWatching();
+        private IAccountManagerResponse finishSession(boolean callerDied) {
+            final IAccountManagerResponse response;
+            final boolean release;
             synchronized (mSessions) {
-                if (mSessions.remove(toString()) == null) {
-                    
-                    return;
+                if (closed) return null;
+                closed = true;
+                mSessions.remove(toString());
+                response = mResponse;
+                mResponse = null;
+                release = registered;
+                registered = false;
+            }
+            stopWatching();
+            cancelTimeout();
+            if (!callerDied && response != null) {
+                try {
+                    response.asBinder().unlinkToDeath(this, 0);
+                } catch (java.util.NoSuchElementException ignored) {
+                    // The client may have gone away while the result was arriving.
                 }
             }
-            if (mResponse != null) {
-                
-                mResponse.asBinder().unlinkToDeath(this, 0 );
-
-                
-                mResponse = null;
-            }
-            cancelTimeout();
-            unbind();
+            if (release) unbind();
+            return callerDied ? null : response;
         }
 
         @Override
         public void binderDied() {
-            mResponse = null;
-            close();
+            finishSession(true);
         }
 
         protected String toDebugString() {
@@ -1878,11 +1812,18 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         }
 
         void bind() {
+            if (closed) return;
             Log.d(TS_ACCT, "Session.bind type=" + mAccountType + " user=" + mAccounts.userId);
             if (Log.isLoggable(TAG, Log.VERBOSE)) {
                 Log.v(TAG, "initiating bind to authenticator type " + mAccountType);
             }
-            boolean bound = bindToAuthenticator(mAccountType);
+            boolean bound;
+            try {
+                bound = bindToAuthenticator(mAccountType);
+            } catch (SecurityException | IllegalArgumentException e) {
+                Log.w(TS_ACCT, "Account service bind rejected");
+                bound = false;
+            }
             if (!bound) {
                 Log.e(TS_ACCT, "Session.bind FAILED type=" + mAccountType + " (bind failure)");
                 if ("com.google".equals(mAccountType)) {
@@ -1891,14 +1832,30 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                 Log.d(TAG, "bind attempt failed for " + toDebugString());
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
             } else {
+                bindingRegistered();
+            }
+        }
+
+        private void bindingRegistered() {
+            // An inline callback or caller death may have closed us before
+            // bindService returned. Exactly one side owns the unbind call.
+            boolean release;
+            synchronized (mSessions) {
+                release = closed;
+                registered = !release;
+            }
+            if (release) {
+                unbind();
+            } else {
                 startWatching();
             }
         }
 
         private void unbind() {
-            if (mAuthenticator != null) {
-                mAuthenticator = null;
+            try {
                 mContext.unbindService(this);
+            } catch (IllegalArgumentException ignored) {
+                Log.w(TS_ACCT, "Account service connection already removed");
             }
         }
 
@@ -1908,7 +1865,13 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
-            Log.d(TS_ACCT, "onServiceConnected " + name + " type=" + mAccountType);
+            if (closed) return;
+            if (service == null) {
+                bindingFailed("null binding");
+                return;
+            }
+            Log.d(TS_ACCT, "onServiceConnected " + name + " type=" + mAccountType
+                    + " bindElapsedMs=" + (SystemClock.elapsedRealtime() - mCreationTime));
             mAuthenticator = IAccountAuthenticator.Stub.asInterface(service);
             try {
                 run();
@@ -1917,23 +1880,6 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
                         "remote exception");
             } catch (SecurityException e) {
-                // TwinSpace, 2026-11-27 (B3): if the authenticator
-                // rejects the caller, the binder call throws
-                // SecurityException, a RuntimeException that the
-                // RemoteException catch above would miss, and the
-                // session would hang until timeout with no visible
-                // error. Surface it as an error instead. (Correction
-                // 2026-11-27: the caller IS spoofed. BinderHook.cpp
-                // hooks Binder.getCallingUid() in guest processes and
-                // routes it through BoxCore::getCallingUid to
-                // NativeCore.getCallingUid, which remaps the host
-                // server process's UID to the calling virtual app's
-                // UID (BlackBoxCore.getCallingBUid); and
-                // IActivityManagerProxy.checkPermission auto-grants
-                // ACCOUNT_MANAGER to guests. So a SecurityException
-                // here would mean the authenticator checks something
-                // stricter than the UID/permission, e.g. the system
-                // UID or a signature permission.)
                 Log.e(TS_ACCT, "Session.run SecurityException type=" + mAccountType + " (authenticator rejected the caller?)", e);
                 if ("com.google".equals(mAccountType)) {
                     showSignInError("TwinSpace: Google sign-in blocked — the login service refused the request");
@@ -1943,21 +1889,23 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             }
         }
 
+        private void bindingFailed(String reason) {
+            if (!closed) onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, reason);
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            bindingFailed("null binding");
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            bindingFailed("binding died");
+        }
+
         @Override
         public void onServiceDisconnected(ComponentName name) {
-            mAuthenticator = null;
-            IAccountManagerResponse response = getResponseAndClose();
-            if (response != null) {
-                try {
-                    response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
-                            "disconnected");
-                } catch (RemoteException e) {
-                    if (Log.isLoggable(TAG, Log.VERBOSE)) {
-                        Log.v(TAG, "Session.onServiceDisconnected: "
-                                + "caught RemoteException while responding", e);
-                    }
-                }
-            }
+            bindingFailed("disconnected");
         }
 
         public abstract void run() throws RemoteException;
@@ -1979,6 +1927,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
         @Override
         public void onResult(Bundle result) {
+            if (closed) return;
             mNumResults++;
             stopWatching();
             // TwinSpace, 2026-11-29 (TS_ACCT): log EVERY callback,
@@ -2098,6 +2047,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
         @Override
         public void onError(int errorCode, String errorMessage) {
+            if (closed) return;
             mNumErrors++;
             stopWatching();
             // TwinSpace, 2026-11-29 (TS_ACCT): onError was silent --

@@ -1,19 +1,15 @@
 package top.niunaijun.blackbox.fake.service;
 
-import android.Manifest;
-import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.IServiceConnection;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.IIntentReceiver;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
 import android.os.IBinder;
 import android.os.IInterface;
-import android.util.Log;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
@@ -27,7 +23,6 @@ import black.android.app.BRLoadedApkReceiverDispatcherInnerReceiver;
 import black.android.app.BRLoadedApkServiceDispatcher;
 import black.android.app.BRLoadedApkServiceDispatcherInnerConnection;
 import black.android.content.BRContentProviderNative;
-import black.android.content.pm.BRUserInfo;
 import black.android.util.BRSingleton;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
@@ -60,7 +55,6 @@ import top.niunaijun.blackbox.utils.Slog;
 import static android.content.Context.RECEIVER_EXPORTED;
 import static android.content.Context.RECEIVER_NOT_EXPORTED;
 import static android.content.pm.PackageManager.GET_META_DATA;
-import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 
 @ScanClass(ActivityManagerCommonProxy.class)
@@ -104,6 +98,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        // Keep Android's permission decisions and propagate denials without retrying.
+        String name = method.getName();
+        if (name.startsWith("check") || name.startsWith("grant") || name.startsWith("revoke")
+                || name.equals("getCurrentUser")) {
+            return super.invoke(proxy, method, args);
+        }
         try {
             return super.invoke(proxy, method, args);
         } catch (SecurityException e) {
@@ -502,59 +502,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
-    // ROOT CAUSE #9 (continued): GMS's AccountIntroChimeraActivity still
-    // sanitizes its privileged extras for an "untrusted launcher"
-    // (com.twinspace.cloner) even though IActivityClientProxy answers
-    // getLaunchedFromPackage() with the guest's package. AccountIntro
-    // does not call Activity.getLaunchedFromPackage() (which goes through
-    // IActivityClientController) — it calls
-    // IActivityManager.getLaunchedFromPackage() directly, which the real
-    // system answers with TwinSpace. Answer that query here too, in the
-    // guest process: the activity's own package is its launcher from the
-    // guest's point of view, which GMS trusts. Falls back to the real
-    // call if the activity cannot be resolved. (AOSP android16:
-    // IActivityManager.aidl has getLaunchedFromPackage/getLaunchedFromUid;
-    // IActivityTaskManager.aidl does not.)
-    @ProxyMethod("getLaunchedFromPackage")
-    public static class GetLaunchedFromPackage extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            IBinder token = (args != null && args.length > 0 && args[0] instanceof IBinder) ? (IBinder) args[0] : null;
-            if (token != null) {
-                try {
-                    Activity activity = BActivityThread.getActivityByToken(token);
-                    if (activity != null) {
-                        String pkg = activity.getPackageName();
-                        Log.d("TS_ACCT", "IActivityManagerProxy getLaunchedFromPackage -> " + pkg);
-                        return pkg;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            return method.invoke(who, args);
-        }
-    }
-
-    @ProxyMethod("getLaunchedFromUid")
-    public static class GetLaunchedFromUid extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            IBinder token = (args != null && args.length > 0 && args[0] instanceof IBinder) ? (IBinder) args[0] : null;
-            if (token != null) {
-                try {
-                    Activity activity = BActivityThread.getActivityByToken(token);
-                    if (activity != null) {
-                        int uid = activity.getApplicationInfo().uid;
-                        Log.d("TS_ACCT", "IActivityManagerProxy getLaunchedFromUid -> " + uid);
-                        return uid;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            return method.invoke(who, args);
-        }
-    }
-
     @ProxyMethod("getIntentSender")
     public static class GetIntentSender extends MethodHook {
         @Override
@@ -642,32 +589,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 ProxyBroadcastRecord.saveStub(proxyIntent, intent, BActivityThread.getUserId());
                 args[intentIndex] = proxyIntent;
             }
-            
-            for (int i = 0; i < args.length; i++) {
-                Object o = args[i];
-                if (o instanceof String[]) {
-                    args[i] = null;
-                }
-            }
-            // TwinSpace, 2026-11-29 (TS_BOOT): GMS sends broadcasts
-            // as UserHandle.ALL (-1) / CURRENT (-2), and the real AMS
-            // rejects them because TwinSpace lacks
-            // INTERACT_ACROSS_USERS(_FULL) -- the SecurityException
-            // kills the GMS background thread and the process, so the
-            // authenticator's addAccount never returns and sign-in
-            // just retries forever. The virtual space has only one
-            // user, so rewrite a non-virtual userId to the virtual
-            // user id before forwarding. broadcastIntent(WithFeature)
-            // takes userId as its last int argument.
-            int last = args.length - 1;
-            if (last >= 0 && args[last] instanceof Integer) {
-                int userId = (Integer) args[last];
-                int virtualUser = BActivityThread.getUserId();
-                if (userId != virtualUser && (userId == -1 || userId == -2)) {
-                    android.util.Log.e("TS_BOOT", "BroadcastIntent rewrite userId " + userId + " -> " + virtualUser + " intent=" + intent.getAction());
-                    args[last] = virtualUser;
-                }
-            }
             return method.invoke(who, args);
         }
 
@@ -750,11 +671,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
                 args[receiverIndex] = proxy;
             }
-            
-            if (args[getPermissionIndex()] != null) {
-                args[getPermissionIndex()] = null;
-            }
-
             if (BuildCompat.isU()) {
                 int flagsIndex = args.length - 1;
                 int flags = (int)args[flagsIndex];
@@ -772,13 +688,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 return 4;
             }
             return 3;
-        }
-
-        public int getPermissionIndex() {
-            if (BuildCompat.isS()) {
-                return 6;
-            }
-            return 5;
         }
     }
 
@@ -801,20 +710,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
                 args[receiverIndex] = proxy;
             }
-            int permissionIndex = 4;
-            
-            if (args[permissionIndex] != null) {
-                args[permissionIndex] = null;
-            }
-            return method.invoke(who, args);
-        }
-    }
-
-    @ProxyMethod("grantUriPermission")
-    public static class GrantUriPermission extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            MethodParameterUtils.replaceLastUid(args);
             return method.invoke(who, args);
         }
     }
@@ -843,94 +738,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
-    @ProxyMethod("getCurrentUser")
-    public static class getCurrentUser extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            Object blackBox = BRUserInfo.get()._new(BActivityThread.getUserId(), "BlackBox", BRUserInfo.get().FLAG_PRIMARY());
-            return blackBox;
-        }
-    }
-
-    @ProxyMethod("checkPermission")
-    public static class checkPermission extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            MethodParameterUtils.replaceLastUid(args);
-            String permission = (String) args[0];
-            if (permission.equals(Manifest.permission.ACCOUNT_MANAGER)
-                    || permission.equals(Manifest.permission.SEND_SMS)) {
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            
-            
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "ActivityManager checkPermission: Granting audio permission: " + permission);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "ActivityManager checkPermission: Granting storage/media permission: " + permission);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            
-            return method.invoke(who, args);
-        }
-    }
-
-    
-    private static boolean isAudioPermission(String permission) {
-        if (permission == null) return false;
-        return permission.equals(Manifest.permission.RECORD_AUDIO)
-                || permission.equals(Manifest.permission.CAPTURE_AUDIO_OUTPUT)
-                || permission.equals(Manifest.permission.MODIFY_AUDIO_SETTINGS)
-                || permission.equals("android.permission.FOREGROUND_SERVICE_MICROPHONE")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_CAMERA")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_LOCATION")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_HEALTH")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_DATA_SYNC")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_SPECIAL_USE")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_PHONE_CALL")
-                || permission.equals("android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE");
-    }
-
-    @ProxyMethod("checkUriPermission")
-    public static class checkUriPermission extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return PERMISSION_GRANTED;
-        }
-    }
-
-    
-    private static boolean isStorageOrMediaPermission(String permission) {
-        if (permission == null) return false;
-        if (permission.equals(Manifest.permission.READ_EXTERNAL_STORAGE)
-                || permission.equals(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
-            return true;
-        }
-        if (permission.equals(Manifest.permission.READ_MEDIA_AUDIO)
-                || permission.equals(Manifest.permission.READ_MEDIA_VIDEO)
-                || permission.equals(Manifest.permission.READ_MEDIA_IMAGES)
-                || permission.equals("android.permission.READ_MEDIA_VISUAL")
-                || permission.equals("android.permission.READ_MEDIA_AURAL")
-                || permission.equals(Manifest.permission.ACCESS_MEDIA_LOCATION)) {
-            return true;
-        }
-        if (permission.equals("android.permission.READ_MEDIA_AUDIO_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_VIDEO_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_IMAGES_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_AURAL_USER_SELECTED")) {
-                return true;
-        }
-        return false;
-    }
-
-    
     @ProxyMethod("setTaskDescription")
     public static class SetTaskDescription extends MethodHook {
         @Override

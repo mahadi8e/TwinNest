@@ -8,6 +8,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.FileProvider
+import top.niunaijun.blackboxa.BuildConfig
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -15,36 +16,13 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * TwinSpace, 2026-11-28: "Export log" (Settings).
- *
- * Dumps this app's own TS_BOOT / TS_ACCT log lines plus the crash
- * buffer to a file in app-private storage
- * (getCacheDir()/twinspace-logs/) and shares it through a
- * FileProvider, so the log can be sent without a PC. It used to be
- * debug-only; it is now shown in release builds too because Md has
- * no PC and this is the only way to get a guest-crash log off the
- * phone.
- *
- * Privacy: the file lives in app-private cache only — never public
- * Downloads, never external storage — and it is shared only through
- * the share sheet the user chooses. Nothing is uploaded anywhere.
- *
- * An app can read its OWN logs via `logcat -d` without READ_LOGS
- * (that permission is only needed for other UIDs' logs), and the
- * host, :black server and guest processes all run under the host UID,
- * so their TS_BOOT / TS_ACCT lines are all readable here.
+ * Export recent app and crash messages to private cache. The user chooses
+ * whether to share the file. Guest apps can write sensitive text to logcat.
  */
 object LogExporter {
 
     private const val TAG = "LogExporter"
 
-    /**
-     * TwinSpace, 2026-11-28: caps for the exported file. The log
-     * buffer holds hours of lines and the exported file grows with
-     * every export -- Md uploads it over chat, so it must stay
-     * small. Only the most recent lines are kept; they are the ones
-     * that matter for diagnosis.
-     */
     private const val MAX_LOG_LINES = 800
     private const val MAX_CRASH_LINES = 150
 
@@ -165,6 +143,8 @@ object LogExporter {
             val header = StringBuilder()
                 .append("TwinSpace log export — ")
                 .append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
+                .append("\nTwinSpace ").append(BuildConfig.VERSION_NAME)
+                .append(" (").append(BuildConfig.VERSION_CODE).append(")")
                 .append("\nTags: *:W, TS_BOOT:D, TS_ACCT:D (all tags W+, TS_BOOT/TS_ACCT at D); only lines newer than app start; [process] appended when known\n")
             if (lines.isEmpty()) {
                 header.append("No log lines were captured — ")

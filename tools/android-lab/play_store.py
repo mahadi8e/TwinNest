@@ -306,6 +306,18 @@ def callback_ms(log):
     return int(match[1]) if match else None
 
 
+def setup_timings(log):
+    """Extract bounded counters only. Never return the rest of a log line."""
+    timings = {}
+    for name, pattern in (
+            ("Account preparation", r"Account preparation elapsedMs="),
+            ("Authenticator connection", r"onServiceConnected [^\n]*? type=com\.google bindElapsedMs=")):
+        match = re.search(r"TS_ACCT(?:\(\s*\d+\))?: " + pattern + r"(\d{1,6})(?=\s|$)", log)
+        if match:
+            timings[name] = int(match[1])
+    return timings
+
+
 def startup_ms(output):
     match = re.search(r"^TotalTime:\s*(\d{1,6})\s*$", output or "", re.M)
     return int(match[1]) if match else None
@@ -315,6 +327,8 @@ def app_events(uid, *, measure=False):
     # Restrict even generic errors (such as a DNS timeout) to this app's UID.
     log = adb("logcat", "--uid=" + uid, "-b", "main", "-b", "crash", "-d", "-v", "brief")
     if measure:
+        for step, duration in setup_timings(log).items():
+            report(f"{step} · {duration} ms")
         elapsed = callback_ms(log)
         if elapsed is not None:
             report(f"First account callback · {elapsed} ms")

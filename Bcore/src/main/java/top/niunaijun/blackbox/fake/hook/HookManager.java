@@ -61,7 +61,6 @@ import top.niunaijun.blackbox.fake.service.NetworkPermissionCompat;
 import top.niunaijun.blackbox.fake.service.INetworkManagementServiceProxy;
 import top.niunaijun.blackbox.fake.service.INotificationManagerProxy;
 import top.niunaijun.blackbox.fake.service.IPackageManagerProxy;
-import top.niunaijun.blackbox.fake.service.IPermissionCheckerProxy;
 import top.niunaijun.blackbox.fake.service.IPermissionManagerProxy;
 import top.niunaijun.blackbox.fake.service.IPersistentDataBlockServiceProxy;
 import top.niunaijun.blackbox.fake.service.IPhoneSubInfoProxy;
@@ -218,24 +217,6 @@ public class HookManager {
             
             if (BuildCompat.isL()) {
                 addInjector(new IJobServiceProxy());
-            }
-        }
-        // TwinSpace, 2026-11-30: IPermissionCheckerProxy is guest-only.
-        // It must never run in the Main or :black server process: the
-        // PermissionEnforcer check it fixes happens inside the GMS guest
-        // process, and the :black process must keep the real service.
-        if (BlackBoxCore.get().isBlackProcess()) {
-            addInjector(new IPermissionCheckerProxy());
-            // TwinSpace, 2026-12-01: patch the PermissionEnforcer's
-            // mContext in guest processes only, at init, before any
-            // authenticator service is created. The permission_checker
-            // proxy is bypassed (the enforcer checks through mContext,
-            // not through the service), so the enforcer itself must be
-            // patched. See PermissionEnforcerFix for the full reasoning.
-            try {
-                top.niunaijun.blackbox.fake.service.PermissionEnforcerFix.install(BlackBoxCore.getContext());
-            } catch (Throwable t) {
-                android.util.Log.d("TS_ACCT", "PermFix install FAILED " + t);
             }
         }
         injectAll();

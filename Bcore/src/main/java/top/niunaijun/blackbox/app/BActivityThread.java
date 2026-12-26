@@ -457,29 +457,14 @@ public class BActivityThread extends IBActivityThread.Stub {
         Object boundApplication = BRActivityThread.get(BlackBoxCore.mainThread()).mBoundApplication();
 
         Context packageContext = createPackageContext(applicationInfo);
-        // TwinSpace, 2026-11-28 (TS_BOOT, information only -- no
-        // behaviour change): log the guest's ApplicationInfo.flags
-        // (is FLAG_SYSTEM set for a system-installed GMS/Vending?
-        // REF_ANALYSIS.md: a bundled SDK check requires
-        // (flags & 129) != 0, i.e. FLAG_SYSTEM|FLAG_UPDATED_SYSTEM_APP)
-        // and the ANDROID_ID the guest sees (per-space device ID is a
-        // gap vs the reference). Only for the Google packages, to keep
-        // the log quiet. Placed here (not earlier) because
-        // packageContext does not exist until this line.
+        // Report package flags without reading or logging a device identifier.
         if ("com.android.vending".equals(packageName) || "com.google.android.gms".equals(packageName)) {
             int appFlags = applicationInfo.flags;
-            String androidId = null;
-            try {
-                androidId = android.provider.Settings.Secure.getString(packageContext.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
-            } catch (Throwable t) {
-                androidId = "unreadable: " + t;
-            }
             Log.e("TS_BOOT", "handleBindApplication pkg=" + packageName
                     + " flags=" + appFlags
                     + " FLAG_SYSTEM=" + ((appFlags & ApplicationInfo.FLAG_SYSTEM) != 0)
                     + " FLAG_UPDATED_SYSTEM_APP=" + ((appFlags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0)
-                    + " (flags&129)=" + (appFlags & 129)
-                    + " ANDROID_ID=" + androidId);
+                    + " (flags&129)=" + (appFlags & 129));
         }
         Object loadedApk = BRContextImpl.get(packageContext).mPackageInfo();
         BRLoadedApk.get(loadedApk)._set_mSecurityViolation(false);

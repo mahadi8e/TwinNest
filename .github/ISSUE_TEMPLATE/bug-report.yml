@@ -1,0 +1,50 @@
+name: Report a TwinSpace problem
+description: Describe a reproducible issue with an app or Space.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a public issue. Do not post full logs, account details, tokens, device IDs or VPN profiles.
+        পুরো লগ, অ্যাকাউন্টের তথ্য, টোকেন, ডিভাইস আইডি বা VPN কনফিগ দেবেন না।
+  - type: input
+    id: build
+    attributes:
+      label: TwinSpace version
+      placeholder: e.g. 4.0.7 (407)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone model and Android version
+      description: Omit the serial number and any unique device ID.
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it happen?
+      options:
+        - Installation or update
+        - Creating or opening a Space
+        - Cloning or launching an app
+        - Google services setup
+        - Google sign-in
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps and expected result
+      description: Include the affected app and the last screen you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual result
+      description: A short error label is enough. Leave out private information.
+    validations:
+      required: true

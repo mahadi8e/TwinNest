@@ -36,7 +36,6 @@ import top.niunaijun.blackbox.core.system.BProcessManagerService;
 import top.niunaijun.blackbox.core.system.ProcessRecord;
 import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
 import top.niunaijun.blackbox.core.system.pm.PackageManagerCompat;
-import top.niunaijun.blackbox.proxy.ProxyActivity;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
 import top.niunaijun.blackbox.proxy.record.ProxyActivityRecord;
 import top.niunaijun.blackbox.utils.ComponentUtils;
@@ -144,7 +143,7 @@ public class ActivityStack {
 
         
         if (taskRecord == null || taskRecord.needNewTask()) {
-            return startActivityInNewTaskLocked(userId, intent, activityInfo, resultTo, launchModeFlags);
+            return startActivityInNewTaskLocked(userId, intent, activityInfo, launchModeFlags);
         }
         
         // A denied task reorder cannot count as a successful launch.
@@ -249,19 +248,23 @@ public class ActivityStack {
             return 0;
         }
 
-        if (resultTo == null) {
+        // A top activity can anchor a task without being entitled to a result.
+        IBinder recipient = resultRecipient(sourceRecord, requestCode, newTask,
+                containsFlag(intent, Intent.FLAG_ACTIVITY_FORWARD_RESULT));
+        if (resultTo == null && requestCode < 0) {
             ActivityRecord top = taskRecord.getTopActivityRecord();
             if (top != null) {
                 resultTo = top.token;
             }
-        } else if (sourceTask != null) {
+        } else if (sourceTask != null && requestCode < 0
+                && !containsFlag(intent, Intent.FLAG_ACTIVITY_FORWARD_RESULT)) {
             ActivityRecord top = sourceTask.getTopActivityRecord();
             if (top != null) {
                 resultTo = top.token;
             }
         }
         return startActivityInSourceTask(intent,
-                resolvedType, resultTo, resultWho, requestCode, flags, options, userId, topActivityRecord, activityInfo, launchModeFlags);
+                resolvedType, resultTo, resultWho, requestCode, flags, options, userId, topActivityRecord, activityInfo, launchModeFlags, recipient);
     }
 
     private boolean tryMoveTaskToFront(int taskId) {
@@ -297,8 +300,8 @@ public class ActivityStack {
     }
 
     private int startActivityInNewTaskLocked(int userId, Intent intent, ActivityInfo
-            activityInfo, IBinder resultTo, int launchMode) {
-        ActivityRecord record = newActivityRecord(intent, activityInfo, resultTo, userId);
+            activityInfo, int launchMode) {
+        ActivityRecord record = newActivityRecord(intent, activityInfo, null, userId);
         Intent shadow = startActivityProcess(userId, intent, activityInfo, record);
 
         shadow.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
@@ -313,8 +316,9 @@ public class ActivityStack {
     private int startActivityInSourceTask(Intent intent, String resolvedType,
                                           IBinder resultTo, String resultWho, int requestCode, int flags,
                                           Bundle options,
-                                          int userId, ActivityRecord sourceRecord, ActivityInfo activityInfo, int launchMode) {
-        ActivityRecord selfRecord = newActivityRecord(intent, activityInfo, resultTo, userId);
+                                          int userId, ActivityRecord sourceRecord, ActivityInfo activityInfo,
+                                          int launchMode, IBinder recipient) {
+        ActivityRecord selfRecord = newActivityRecord(intent, activityInfo, recipient, userId);
         Intent shadow = startActivityProcess(userId, intent, activityInfo, selfRecord);
         shadow.setAction(UUID.randomUUID().toString());
         shadow.addFlags(launchMode);
@@ -528,31 +532,35 @@ public class ActivityStack {
         }
     }
 
+    private static IBinder resultRecipient(ActivityRecord source, int requestCode,
+                                           boolean newTask, boolean forwardResult) {
+        if (newTask || source == null || source.finished) return null;
+        if (forwardResult) return requestCode < 0 ? source.resultTo : null;
+        return requestCode >= 0 ? source.token : null;
+    }
+
+    // Only a result recipient in this Space is a caller. A plain launch
+    // has no recipient, even though Android hosts it in a proxy activity.
+    private ActivityRecord resultRecipientLocked(IBinder token, int userId) {
+        if (token == null) return null;
+        synchronizeTasks();
+        ActivityRecord activity = findActivityRecordByToken(userId, token);
+        if (activity == null || activity.resultTo == null || activity.resultTo == token) return null;
+        ActivityRecord recipient = findActivityRecordByToken(userId, activity.resultTo);
+        return recipient == null || recipient.finished ? null : recipient;
+    }
+
     public String getCallingPackage(IBinder token, int userId) {
         synchronized (mTasks) {
-            synchronizeTasks();
-            ActivityRecord activityRecordByToken = findActivityRecordByToken(userId, token);
-            if (activityRecordByToken != null) {
-                ActivityRecord resultTo = findActivityRecordByToken(userId, activityRecordByToken.resultTo);
-                if (resultTo != null) {
-                    return resultTo.info.packageName;
-                }
-            }
-            return BlackBoxCore.getHostPkg();
+            ActivityRecord caller = resultRecipientLocked(token, userId);
+            return caller == null ? null : caller.info.packageName;
         }
     }
 
     public ComponentName getCallingActivity(IBinder token, int userId) {
         synchronized (mTasks) {
-            synchronizeTasks();
-            ActivityRecord activityRecordByToken = findActivityRecordByToken(userId, token);
-            if (activityRecordByToken != null) {
-                ActivityRecord resultTo = findActivityRecordByToken(userId, activityRecordByToken.resultTo);
-                if (resultTo != null) {
-                    return resultTo.component;
-                }
-            }
-            return new ComponentName(BlackBoxCore.getHostPkg(), ProxyActivity.P0.class.getName());
+            ActivityRecord caller = resultRecipientLocked(token, userId);
+            return caller == null ? null : caller.component;
         }
     }
 
