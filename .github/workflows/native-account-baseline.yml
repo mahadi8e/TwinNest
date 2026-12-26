@@ -14,7 +14,6 @@ jobs:
       matrix:
         api: [35, 36]
     env:
-      LAB_RUNNER: ${{ runner.environment }}
       LAB_API: ${{ matrix.api }}
       ANDROID_SERIAL: emulator-5554
     steps:
@@ -25,6 +24,8 @@ jobs:
         run: python3 -B tools/android-lab/native_account_baseline.py --self-test
       - name: Run separate clean Google Play AVD
         shell: bash
+        env:
+          LAB_RUNNER: ${{ runner.environment }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_ACTIONS" == true && "$LAB_RUNNER" == github-hosted ]]
