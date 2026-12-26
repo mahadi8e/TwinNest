@@ -63,6 +63,9 @@ jobs:
             adb -s emulator-5554 shell pm path "$pkg" | grep '^package:' >/dev/null
           done
           echo "API $LAB_API: CLEAN_GOOGLE_PLAY_ENVIRONMENT_BOOTED" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! command -v tesseract >/dev/null; then
+            (timeout 50 sudo apt-get -qq update && timeout 50 sudo apt-get -qq install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng) > "$RUNNER_TEMP/ocr-install.log" 2>&1 || echo "OCR unavailable; continue with accessibility checks"
+          fi
           set +e
           result=$(python3 -B tools/android-lab/native_account_baseline.py)
           rc=$?
