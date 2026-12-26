@@ -1,5 +1,6 @@
 import unittest
 from unittest.mock import patch
+from play_store import callback_ms, startup_ms
 from play_store import Failed, SignInAttempt, crash_groups, security_sites, stable_store_tile, HOST
 from play_store import login_result, signals, outcome, screen_markers, visual_markers, crash_markers
 
@@ -16,6 +17,15 @@ class AccountFlow(unittest.TestCase):
         self.assertTrue({"SIGNATURE_INVALID", "SIGNATURE_MISSING", "SERVICE_INVALID",
                          "CHECKIN_TIMEOUT", "PRE_ADD_ERROR", "CHECKIN_FAILED"} <= seen)
         self.assertEqual(outcome("GOOGLE_ERROR_PAGE", seen, True), "CHECKIN_TIMEOUT")
+
+    def test_read_only_known_timing_fields(self):
+        self.assertIsNone(startup_ms("WaitTime: 800\nActivity: private"))
+        self.assertEqual(startup_ms("Status: ok\nTotalTime: 1270\nWaitTime: 1400"), 1270)
+        self.assertIsNone(callback_ms("TS_ACCT: NO CALLBACK type=com.google elapsedMs=20000"))
+        self.assertIsNone(callback_ms("TS_ACCT: Session.onResult type=com.google elapsedMs=1234567890"))
+        self.assertIsNone(callback_ms("TS_ACCT: Session.onResult type=com.google\nother: elapsedMs=78"))
+        self.assertEqual(callback_ms("D/TS_ACCT(10): Session.onResult type=com.google "
+                                    "hasIntent=true elapsedMs=71"), 71)
 
     def test_store_checkin_failures(self):
         seen = signals("GmsPipelineLogger Failed to obtain device id\n"

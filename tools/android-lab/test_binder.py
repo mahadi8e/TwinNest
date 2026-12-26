@@ -56,11 +56,12 @@ SOURCES = {
 
         public class BinderChecks {
             static class Service implements IInterface, IBinder {
-                boolean alive = true;
+                boolean alive = true, responds = true;
+                int probes;
                 DeathRecipient callback;
                 public IBinder asBinder() { return this; }
                 public boolean isBinderAlive() { return alive; }
-                public boolean pingBinder() { return alive; }
+                public boolean pingBinder() { probes++; return alive && responds; }
                 public void linkToDeath(DeathRecipient cb, int flags) { callback = cb; }
                 public boolean unlinkToDeath(DeathRecipient cb, int flags) {
                     if (callback != cb) return false;
@@ -81,6 +82,19 @@ SOURCES = {
                 assert m.getService() == initial && core.requests == 1;
                 IBinder.DeathRecipient delayed = initial.callback;
                 switch (args[0]) {
+                    case "burst":
+                        int baseline = initial.probes;
+                        for (int i=0; i<1000; i++) assert m.getService() == initial;
+                        assert initial.probes == baseline : "redundant Binder probes";
+                        assert m.isServiceHealthy() && initial.probes == baseline + 1;
+                        android.os.SystemClock.now += 100;
+                        assert m.getService() == initial && initial.probes == baseline + 2;
+                        initial.responds = false;
+                        assert !m.isServiceHealthy() : "explicit probes must bypass the burst window";
+                        core.next = replacement;
+                        assert m.getService() == replacement;
+                        assert replacement.probes == 1 : "new connection was not checked";
+                        break;
                     case "stale":
                         m.clearServiceCache();
                         assert initial.callback == null;
@@ -147,7 +161,7 @@ class BinderCache(unittest.TestCase):
             subprocess.run(["java", "--module", "jdk.compiler/com.sun.tools.javac.Main",
                             "-d", temp, *files], check=True)
             for scenario in ("stale", "dead", "refresh", "unavailable",
-                             "duringRegistration", "unresponsive"):
+                             "duringRegistration", "unresponsive", "burst"):
                 with self.subTest(scenario=scenario):
                     subprocess.run(["java", "-ea", "-cp", temp, CORE + ".BinderChecks", scenario],
                                    check=True, timeout=15)

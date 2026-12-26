@@ -188,7 +188,6 @@ class AppsRepository {
             ) {
                 
                 try {
-                    val blackBoxCore = BlackBoxCore.get()
                     val hostPackageName = BlackBoxCore.getHostPkg()
 
                     

@@ -29,7 +29,10 @@ class ListViewModel(private val repo: AppsRepository) : BaseViewModel() {
         loadingLiveData.value = true
         viewModelScope.launch {
             try {
-                appsLiveData.value = withContext(Dispatchers.IO) { repo.getInstalledAppList(userID) }
+                val rows: List<InstalledAppBean> = withContext(Dispatchers.IO) {
+                    repo.getInstalledAppList(userID)
+                }
+                appsLiveData.value = rows
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

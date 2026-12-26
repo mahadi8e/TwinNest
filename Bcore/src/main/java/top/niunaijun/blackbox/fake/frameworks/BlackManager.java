@@ -17,6 +17,11 @@ public abstract class BlackManager<Service extends IInterface> {
     public static final String TAG = "BlackManager";
     public static final long RETRY_TIMEOUT_MS = 2000;
 
+    // Reuse only a successful liveness probe during a short burst of lookups.
+    // The real transaction, binder death notifications and isBinderAlive still
+    // run independently. No account, credential or service response is cached.
+    private static final long PROBE_INTERVAL_MS = 100;
+
     private final AtomicReference<Connection> connection = new AtomicReference<>();
     private volatile long retryAfter;
 
@@ -28,6 +33,7 @@ public abstract class BlackManager<Service extends IInterface> {
         final Service service;
         final IBinder binder;
         volatile boolean dead;
+        private volatile long probeAfter;
 
         Connection(Service service) {
             this.service = service;
@@ -42,9 +48,14 @@ public abstract class BlackManager<Service extends IInterface> {
             }
         }
 
-        boolean alive() {
+        boolean alive(boolean explicitCheck) {
             try {
-                return !dead && binder.isBinderAlive() && binder.pingBinder();
+                if (dead || !binder.isBinderAlive()) return false;
+                long now = SystemClock.elapsedRealtime();
+                if (!explicitCheck && now < probeAfter) return true;
+                if (!binder.pingBinder() || dead) return false;
+                probeAfter = now + PROBE_INTERVAL_MS;
+                return true;
             } catch (RuntimeException e) {
                 Log.w(TAG, "Binder health check failed for " + getServiceName());
                 return false;
@@ -61,16 +72,16 @@ public abstract class BlackManager<Service extends IInterface> {
         }
     }
 
-    private Service cachedService() {
+    private Service cachedService(boolean explicitCheck) {
         Connection current = connection.get();
         if (current == null) return null;
-        if (current.alive() && current == connection.get()) return current.service;
+        if (current.alive(explicitCheck) && current == connection.get()) return current.service;
         if (connection.compareAndSet(current, null)) current.detach();
         return null;
     }
 
     public Service getService() {
-        Service current = cachedService();
+        Service current = cachedService(false);
         if (current != null) return current;
 
         // Only a failed lookup needs backoff. A recently cleared or dead
@@ -90,7 +101,7 @@ public abstract class BlackManager<Service extends IInterface> {
                     if (!connection.compareAndSet(null, next)) {
                         next.detach();
                     }
-                    current = cachedService();
+                    current = cachedService(false);
                     if (current != null) {
                         retryAfter = 0;
                         return current;
@@ -101,7 +112,7 @@ public abstract class BlackManager<Service extends IInterface> {
             Log.w(TAG, "Unable to connect to " + getServiceName(), e);
         }
         retryAfter = SystemClock.elapsedRealtime() + RETRY_TIMEOUT_MS;
-        return cachedService();
+        return cachedService(false);
     }
 
     public void clearServiceCache() {
@@ -113,7 +124,7 @@ public abstract class BlackManager<Service extends IInterface> {
     }
 
     public boolean isServiceHealthy() {
-        return cachedService() != null;
+        return cachedService(true) != null;
     }
 
     @SuppressWarnings("unchecked")

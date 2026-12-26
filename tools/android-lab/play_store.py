@@ -299,9 +299,26 @@ def report_crashes(uid, phase):
         report(phase + " crash · " + (", ".join(sorted(crash_markers(log))) or "none"))
 
 
-def app_events(uid):
+def callback_ms(log):
+    # Only an elapsed time from a completed Google authenticator callback.
+    match = re.search(r"TS_ACCT[^\n]*\bSession\.onResult type=com\.google\b"
+                      r"[^\n]*?\belapsedMs=(\d{1,6})\b", log)
+    return int(match[1]) if match else None
+
+
+def startup_ms(output):
+    match = re.search(r"^TotalTime:\s*(\d{1,6})\s*$", output or "", re.M)
+    return int(match[1]) if match else None
+
+
+def app_events(uid, *, measure=False):
     # Restrict even generic errors (such as a DNS timeout) to this app's UID.
-    return signals(adb("logcat", "--uid=" + uid, "-b", "main", "-b", "crash", "-d", "-v", "brief"))
+    log = adb("logcat", "--uid=" + uid, "-b", "main", "-b", "crash", "-d", "-v", "brief")
+    if measure:
+        elapsed = callback_ms(log)
+        if elapsed is not None:
+            report(f"First account callback · {elapsed} ms")
+    return signals(log)
 
 
 def snapshot():
@@ -442,8 +459,11 @@ def stable_store_tile():
 
 def play_store(uid, attempt):
     stage("startup")
-    adb("shell", "am", "start", "-W", "-n",
-        HOST + "/top.niunaijun.blackboxa.view.main.WelcomeActivity", timeout=45)
+    launch = adb("shell", "am", "start", "-W", "-n",
+                 HOST + "/top.niunaijun.blackboxa.view.main.WelcomeActivity", timeout=45)
+    duration = startup_ms(launch)
+    if duration is not None:
+        report(f"Android launch TotalTime · {duration} ms")
     tap(wait_for("#newSpaceCard", "+ new space", seconds=58))
     stage("system-apps")
     tap(wait_for("System Apps"))
@@ -752,7 +772,7 @@ def main():
         screen = play_store(uid, attempt)
     except Failed as problem:
         screen = str(problem)
-    latest = app_events(uid)
+    latest = app_events(uid, measure=attempt.before is not None)
     if attempt.before is not None:
         report("After request · " + (", ".join(sorted(latest)) or "none"))
         report("Screens after request · " + (", ".join(sorted(attempt.screens)) or "none"))
