@@ -21,7 +21,9 @@ class GmsAdapter : RVHolderFactory() {
         private val binding = ItemGmsBinding.bind(itemView)
         override fun setContent(item: GmsBean, isSelected: Boolean, payload: Any?) {
             binding.tvTitle.text = item.userName
+            binding.tvStatus.text = item.status
             binding.checkbox.isChecked = item.isInstalledGms
+            binding.checkbox.isEnabled = item.canChange
             // Accessibility and touch both go through the same confirmation.
             binding.checkbox.setOnClickListener { binding.root.performClick() }
         }

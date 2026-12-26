@@ -1,6 +1,12 @@
 package top.niunaijun.blackboxa.bean
 
-import android.graphics.drawable.Drawable
+import android.content.pm.ApplicationInfo
 
-
-data class InstalledAppBean(val name:String, val icon: Drawable?, val packageName:String, val isInstall:Boolean, val isSystemApp:Boolean = false)
+data class InstalledAppBean(
+    val name: String,
+    val application: ApplicationInfo,
+    val isInstall: Boolean,
+    val isSystemApp: Boolean
+) {
+    val packageName: String get() = application.packageName
+}

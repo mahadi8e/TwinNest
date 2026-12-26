@@ -190,43 +190,11 @@ settings.setDatabaseEnabled(true);
 
 ### Google Account Management
 
-#### Automatic Account Handling
-```java
-// Google accounts are automatically managed:
-// - Mock Google accounts for virtual environment
-// - Authentication token handling
-// - Account synchronization
-```
+Open GMS Manager to check the three required packages for a Space. Enable missing packages on the phone first. When the switch is off, confirm setup to add missing components in the Space. Leave an existing setup enabled while troubleshooting. Removing it can remove local app data.
 
-#### Custom Account Configuration
-```java
-// Add custom Google accounts
-AccountManager accountManager = AccountManager.get(context);
-Account account = new Account("user@gmail.com", "com.google");
-accountManager.addAccountExplicitly(account, "password", null);
+Open the cloned Play Store and use its Sign in button. Seeing the Google authenticator confirms that the Space can start an account request. Registration with Google is a separate step. A check-in timeout, a missing device ID and a zero ID in a Store sync error can occur together. These messages alone do not identify what reached the server.
 
-// Configure account sync
-ContentResolver.setSyncAutomatically(account, "com.google", true);
-```
-
-### Google Play Services
-
-#### GMS Compatibility
-```java
-// Google Play Services automatically:
-// - Returns mock package info
-// - Handles authentication requests
-// - Provides fallback implementations
-```
-
-#### Custom GMS Configuration
-```java
-// Override GMS behavior if needed
-GmsProxy.setCustomGmsInfo("com.example.gms", customInfo);
-
-// Configure GMS permissions
-GmsProxy.setGmsPermission("com.example.gms", permission, true);
-```
+The lab compares a fresh clone with the phone-side Settings flow on a disposable emulator. It stops before credentials. Run the local checks with `python3 -B -m unittest discover -s tools/android-lab` and share only redacted results. Never include a password, token or device ID in a bug report.
 
 ---
 
@@ -376,7 +344,7 @@ BlackBoxCore.enableDebugFeature("gms", true);
 #### Log Analysis
 ```bash
 # Filter BlackBox logs
-adb logcat | grep "BlackBox\|WebView\|GmsProxy\|WorkManager"
+adb logcat | grep "BlackBox\|WebView\|TS_ACCT\|WorkManager"
 
 # Save logs to file
 adb logcat > blackbox_logs.txt

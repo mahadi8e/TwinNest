@@ -1,8 +1,10 @@
 package top.niunaijun.blackbox.core.system.pm;
 
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageParser;
+import android.os.Build;
 import android.os.Parcel;
 import android.os.Process;
 import android.util.ArrayMap;
@@ -18,7 +20,6 @@ import java.util.Set;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.system.BProcessManagerService;
-import top.niunaijun.blackbox.core.system.user.BUserHandle;
 import top.niunaijun.blackbox.entity.pm.InstallOption;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.Slog;
@@ -178,6 +179,7 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
             File appRootDir = BEnvironment.getAppRootDir();
             FileUtils.mkdirs(appRootDir);
             File[] apps = appRootDir.listFiles();
+            if (apps == null) return;
             for (File app : apps) {
                 if (!app.isDirectory()) {
                     continue;
@@ -206,31 +208,42 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
             BPackageSettings bPackageSettings = new BPackageSettings(packageSettingsIn);
             bPackageSettings.pkg.mExtras = bPackageSettings;
             if (bPackageSettings.installOption.isFlag(InstallOption.FLAG_SYSTEM)) {
-                PackageInfo packageInfo = BlackBoxCore.getPackageManager().getPackageInfo(packageName, PackageManager.GET_META_DATA);
-                String currPackageSourcePath = packageInfo.applicationInfo.sourceDir;
-                if (!currPackageSourcePath.equals(bPackageSettings.pkg.baseCodePath)) {
-                    
-                    BProcessManagerService.get().killAllByPackageName(bPackageSettings.pkg.packageName);
-                    BPackageSettings newPkg = reInstallBySystem(packageInfo, bPackageSettings.installOption);
-                    bPackageSettings.pkg = newPkg.pkg;
+                PackageInfo host = BlackBoxCore.getPackageManager().getPackageInfo(packageName, 0);
+                if (!host.applicationInfo.sourceDir.equals(bPackageSettings.pkg.baseCodePath)
+                        || host.versionCode != bPackageSettings.pkg.mVersionCode) {
+                    BPackageSettings updated = reInstallBySystem(host, bPackageSettings.installOption);
+                    BProcessManagerService.get().killAllByPackageName(packageName);
+                    bPackageSettings.pkg = updated.pkg;
+                    bPackageSettings.pkg.mExtras = bPackageSettings;
+                    bPackageSettings.save();
                 }
+                // Old releases stored copied split paths in the parcel. Refresh
+                // these in memory even if only an optional module changed.
+                refreshCodePaths(bPackageSettings.pkg.applicationInfo, host.applicationInfo);
             } else {
                 bPackageSettings.pkg.applicationInfo = PackageManagerCompat.generateApplicationInfo(bPackageSettings.pkg, 0, BPackageUserState.create(), 0);
             }
-            bPackageSettings.save();
             mPackages.put(bPackageSettings.pkg.packageName, bPackageSettings);
             Slog.d(TAG, "loaded Package: " + packageName);
-        } catch (Throwable e) {
-            e.printStackTrace();
-            
-            FileUtils.deleteDir(app);
-            removePackage(packageName);
-            BProcessManagerService.get().killAllByPackageName(packageName);
-            BPackageManagerService.get().onPackageUninstalled(packageName, true, BUserHandle.USER_ALL);
-            Slog.d(TAG, "bad Package: " + packageName);
+        } catch (PackageManager.NameNotFoundException unavailable) {
+            // Packages can temporarily disappear during a phone update. Do not
+            // erase the stored Space configuration on a failed lookup.
+            if (mPackages.remove(packageName) != null) {
+                BProcessManagerService.get().killAllByPackageName(packageName);
+            }
+            Slog.w(TAG, "Host package unavailable during scan");
+        } catch (Exception e) {
+            Slog.w(TAG, "Unable to refresh package: " + e.getClass().getSimpleName());
         } finally {
             packageSettingsIn.recycle();
         }
+    }
+
+    static void refreshCodePaths(ApplicationInfo target, ApplicationInfo host) {
+        target.splitSourceDirs = host.splitSourceDirs;
+        target.splitPublicSourceDirs = host.splitPublicSourceDirs;
+        target.nativeLibraryDir = host.nativeLibraryDir;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) target.splitNames = host.splitNames;
     }
 
     private BPackageSettings reInstallBySystem(PackageInfo systemPackageInfo, InstallOption option) throws Exception {
@@ -239,7 +252,7 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
         if (aPackage == null) {
             throw new RuntimeException("parser apk error.");
         }
-        aPackage.applicationInfo = BlackBoxCore.getPackageManager().getPackageInfo(aPackage.packageName, 0).applicationInfo;
+        aPackage.applicationInfo = systemPackageInfo.applicationInfo;
         return getPackageLPw(aPackage.packageName, aPackage, option);
     }
 

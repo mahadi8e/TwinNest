@@ -1,10 +1,12 @@
 package top.niunaijun.blackboxa.data
 
+import android.content.pm.PackageManager
 import android.util.Log
 import androidx.lifecycle.MutableLiveData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.core.GmsCore
 import top.niunaijun.blackbox.core.system.user.BUserInfo
 import top.niunaijun.blackbox.fake.frameworks.BAccountManager
 import top.niunaijun.blackbox.fake.frameworks.BUserManager
@@ -43,21 +45,40 @@ class GmsRepository {
                 Log.w(TAG, "getGmsInstalledList: no users found")
             }
 
-            users?.forEach {
-                try {
-                    val userId = it.id
-                    val userName =
-                        AppManager.mRemarkSharedPreferences.getString("Remark$userId", "User $userId") ?: "User $userId"
-                    val isInstalled = try {
-                        BlackBoxCore.get().isInstallGms(userId)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "getGmsInstalledList: isInstallGms failed for user $userId: ${e.message}")
-                        false
+            if (!users.isNullOrEmpty()) {
+                // One phone check per component for this screen, shared across Spaces.
+                val required = mapOf(
+                    GmsCore.GSF_PKG to "Google Services Framework",
+                    GmsCore.GMS_PKG to "Google Play services",
+                    GmsCore.VENDING_PKG to "Google Play Store"
+                )
+                val phoneIssues = required.mapNotNull { (pkg, label) ->
+                    try {
+                        val app = BlackBoxCore.getPackageManager().getApplicationInfo(pkg, 0)
+                        if (app.enabled) null else getString(R.string.gms_disabled, label)
+                    } catch (_: PackageManager.NameNotFoundException) {
+                        getString(R.string.gms_missing, label)
+                    } catch (_: SecurityException) {
+                        getString(R.string.gms_unknown, label)
                     }
-                    val bean = GmsBean(userId, userName, isInstalled)
-                    userList.add(bean)
-                } catch (e: Exception) {
-                    Log.e(TAG, "getGmsInstalledList: error processing user ${it?.id}: ${e.message}")
+                }
+                var retry = true
+                for (space in users) {
+                    val userId = space.id
+                    val userName = AppManager.mRemarkSharedPreferences
+                        .getString("Remark$userId", "User $userId") ?: "User $userId"
+                    val packages = readSpacePackages(userId, retry)
+                    if (packages == null) retry = false
+                    val missing = required.filterKeys { packages?.contains(it) != true }.values
+                    val status = when {
+                        packages == null -> getString(R.string.gms_unavailable)
+                        phoneIssues.isNotEmpty() -> phoneIssues.joinToString("\n")
+                        missing.isNotEmpty() -> getString(R.string.gms_incomplete, missing.joinToString(", "))
+                        else -> getString(R.string.gms_complete)
+                    }
+                    val installed = packages != null && missing.isEmpty()
+                    val canChange = packages != null && (installed || phoneIssues.isEmpty())
+                    userList.add(GmsBean(userId, userName, installed, status, canChange))
                 }
             }
         } catch (cancelled: CancellationException) {

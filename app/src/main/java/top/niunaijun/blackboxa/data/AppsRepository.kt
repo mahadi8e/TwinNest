@@ -6,7 +6,11 @@ import android.util.Log
 import android.webkit.URLUtil
 import androidx.lifecycle.MutableLiveData
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import top.niunaijun.blackbox.BlackBoxCore
@@ -21,7 +25,6 @@ import top.niunaijun.blackboxa.util.getString
 
 class AppsRepository {
     val TAG: String = "AppsRepository"
-    private var mInstalledList = mutableListOf<AppInfo>()
 
     companion object {
         // TwinSpace: cache app icons so every Space refresh does not load
@@ -62,14 +65,15 @@ class AppsRepository {
     }
 
     
-    private fun safeLoadAppIcon(
+    internal fun safeLoadAppIcon(
             applicationInfo: ApplicationInfo
     ): android.graphics.drawable.Drawable? {
         return try {
 
             // TwinSpace: reuse the cached icon instead of loading and
             // re-scaling it from PackageManager on every refresh.
-            iconCache.get(applicationInfo.packageName)?.let { return it }
+            val cacheKey = applicationInfo.packageName + "@" + applicationInfo.sourceDir
+            iconCache.get(cacheKey)?.let { return it }
 
             if (MemoryManager.shouldSkipIconLoading()) {
                 Log.w(
@@ -93,19 +97,19 @@ class AppsRepository {
                                 BlackBoxCore.getPackageManager()
                                         .getResourcesForApplication(applicationInfo.packageName),
                                 scaledBitmap
-                        ).also { iconCache.put(applicationInfo.packageName, it) }
+                        ).also { iconCache.put(cacheKey, it) }
                     } catch (e: Exception) {
                         Log.w(
                                 TAG,
                                 "Failed to scale icon for ${applicationInfo.packageName}: ${e.message}"
                         )
-                        icon.also { iconCache.put(applicationInfo.packageName, it) }
+                        icon.also { iconCache.put(cacheKey, it) }
                     }
                 } else {
-                    icon.also { iconCache.put(applicationInfo.packageName, it) }
+                    icon.also { iconCache.put(cacheKey, it) }
                 }
             } else {
-                icon.also { iconCache.put(applicationInfo.packageName, it) }
+                icon.also { iconCache.put(cacheKey, it) }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load icon for ${applicationInfo.packageName}: ${e.message}")
@@ -113,271 +117,59 @@ class AppsRepository {
         }
     }
 
-    fun previewInstallList() {
-        try {
-            synchronized(mInstalledList) {
-                val installedApplications: List<ApplicationInfo> =
-                        BlackBoxCore.getPackageManager().getInstalledApplications(0)
-                val installedList = mutableListOf<AppInfo>()
-
-                for (installedApplication in installedApplications) {
-                    try {
-                        val file = File(installedApplication.sourceDir)
-
-                        // NOTE: system apps are intentionally NOT skipped here.
-                        // Play Store (com.android.vending) is a system app, and
-                        // hiding all system apps made it impossible to clone.
-                        // System apps that cannot run in the virtual space will
-                        // simply fail at launch; the user picks which to try.
-
-                        if (!AbiUtils.isSupport(file)) continue
-
-                        
-                        if (BlackBoxCore.get().isBlackBoxApp(installedApplication.packageName)) {
-                            Log.d(
-                                    TAG,
-                                    "Filtering out BlackBox app: ${installedApplication.packageName}"
-                            )
-                            continue
-                        }
-
-                        val isXpModule = false
-
-                        val isSystemApp =
-                                (installedApplication.flags and
-                                        android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
-
-                        val info =
-                                AppInfo(
-                                        safeLoadAppLabel(installedApplication),
-                                        safeLoadAppIcon(
-                                                installedApplication
-                                        ), 
-                                        installedApplication.packageName,
-                                        isXpModule,
-                                        isSystemApp
-                                )
-                        installedList.add(info)
-                    } catch (e: Exception) {
-                        Log.e(
-                                TAG,
-                                "Error processing app ${installedApplication.packageName}: ${e.message}"
-                        )
-                    }
-                }
-                this.mInstalledList.clear()
-                this.mInstalledList.addAll(installedList)
+    /** Load the picker only when requested. Icons belong to visible rows. */
+    suspend fun getInstalledAppList(userId: Int): List<InstalledAppBean> {
+        val core = BlackBoxCore.get()
+        val apps = BlackBoxCore.getPackageManager().getInstalledApplications(0)
+        val installed = readSpacePackages(userId).orEmpty()
+        val rows = ArrayList<InstalledAppBean>(apps.size)
+        for (app in apps) {
+            coroutineContext.ensureActive()
+            try {
+                if (core.isBlackBoxApp(app.packageName) || !AbiUtils.isSupport(File(app.sourceDir))) continue
+                rows.add(InstalledAppBean(
+                    safeLoadAppLabel(app), app, app.packageName in installed,
+                    app.flags and ApplicationInfo.FLAG_SYSTEM != 0
+                ))
+            } catch (e: Exception) {
+                Log.w(TAG, "Skipping unavailable app in picker", e)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in previewInstallList: ${e.message}")
         }
-    }
-
-    fun getInstalledAppList(
-            userID: Int,
-            loadingLiveData: MutableLiveData<Boolean>,
-            appsLiveData: MutableLiveData<List<InstalledAppBean>>
-    ) {
-        try {
-            loadingLiveData.postValue(true)
-            synchronized(mInstalledList) {
-                val blackBoxCore = BlackBoxCore.get()
-                Log.d(TAG, mInstalledList.joinToString(","))
-                val newInstalledList =
-                        mInstalledList.map {
-                            InstalledAppBean(
-                                    it.name,
-                                    it.icon, 
-                                    it.packageName,
-                                    blackBoxCore.isInstalled(it.packageName, userID),
-                                    it.isSystemApp
-                            )
-                        }
-                appsLiveData.postValue(newInstalledList)
-                loadingLiveData.postValue(false)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in getInstalledAppList: ${e.message}")
-            loadingLiveData.postValue(false)
-            appsLiveData.postValue(emptyList())
-        }
+        return rows
     }
 
     suspend fun getVmInstallList(userId: Int, appsLiveData: MutableLiveData<List<AppInfo>>) {
         try {
-            
-            if (MemoryManager.isMemoryCritical()) {
-                Log.w(
-                        TAG,
-                        "Memory critical (${MemoryManager.getMemoryUsagePercentage()}%), forcing garbage collection"
-                )
-                MemoryManager.forceGarbageCollectionIfNeeded()
-            }
-
-            val blackBoxCore = BlackBoxCore.get()
-
-            
-            val users = blackBoxCore.users
-            Log.d(TAG, "getVmInstallList: userId=$userId, total users=${users.size}")
-            users.forEach { user -> Log.d(TAG, "User: id=${user.id}, name=${user.name}") }
-
-            val sortListData = AppManager.mRemarkSharedPreferences.getString("AppList$userId", "")
-            val sortList = sortListData?.split(",")
-
-            
-            var applicationList: List<ApplicationInfo>? = null
-            var retryCount = 0
-            val maxRetries = 3
-
-            while (applicationList == null && retryCount < maxRetries) {
+            val order = AppManager.mRemarkSharedPreferences.getString("AppList$userId", "").orEmpty()
+            var apps: List<ApplicationInfo>? = null
+            for (attempt in 0..2) {
                 try {
-                    applicationList = blackBoxCore.getInstalledApplications(0, userId)
-                    if (applicationList == null) {
-                        Log.w(
-                                TAG,
-                                "getVmInstallList: Attempt ${retryCount + 1} returned null, retrying..."
-                        )
-                        retryCount++
-                        Thread.sleep(100) 
-                    }
+                    apps = BlackBoxCore.get().getInstalledApplications(0, userId)
+                    if (apps != null) break
                 } catch (e: Exception) {
-                    Log.e(
-                            TAG,
-                            "getVmInstallList: Error getting applications on attempt ${retryCount + 1}: ${e.message}"
-                    )
-                    retryCount++
-                    if (retryCount < maxRetries) {
-                        Thread.sleep(200) 
-                    }
+                    Log.w(TAG, "Space list temporarily unavailable")
                 }
+                if (attempt < 2) delay(200)
             }
-
-            
-            if (applicationList == null) {
-                Log.e(
-                        TAG,
-                        "getVmInstallList: applicationList is null for userId=$userId after $maxRetries attempts"
-                )
-                appsLiveData.postValue(emptyList())
-                return
+            val visible = apps.orEmpty().filter {
+                !it.packageName.isNullOrBlank() && it.packageName !in HIDDEN_PACKAGES
             }
-
-            
-            Log.d(
-                    TAG,
-                    "getVmInstallList: userId=$userId, applicationList.size=${applicationList.size}"
-            )
-            if (applicationList.isNotEmpty()) {
-                Log.d(TAG, "First app: ${applicationList.first().packageName}")
-            } else {
-                Log.w(TAG, "getVmInstallList: No applications found for userId=$userId")
-            }
-
-            val appInfoList: List<AppInfo>
-
-            
-            val sortedApplicationList =
-                    if (!sortList.isNullOrEmpty()) {
-                        try {
-                            applicationList.sortedWith(AppsSortComparator(sortList))
-                        } catch (e: Exception) {
-                            Log.e(TAG, "getVmInstallList: Error sorting applications: ${e.message}")
-                            applicationList 
-                        }
-                    } else {
-                        applicationList
-                    }
-
-            // TwinSpace, 2026-11-27 (faster cold start): load every app's
-            // label + icon in parallel instead of one by one. The icon
-            // decode (read the APK + scale the bitmap) is the slow part,
-            // so N sequential decodes become one batch. Order is preserved
-            // (awaitAll returns results in list order) and the per-app
-            // try/catch is kept, so one bad app cannot fail the whole list.
-            // Runs on Dispatchers.IO (the caller is launchOnUI); the icon
-            // cache is thread-safe (LruCache is synchronized) and a
-            // memory-critical device still skips icons via safeLoadAppIcon.
-            val visibleApps = sortedApplicationList.filter { applicationInfo ->
-                when {
-                    applicationInfo == null -> false
-                    applicationInfo.packageName.isNullOrBlank() -> false
-                    // Hidden Google services (see HIDDEN_PACKAGES): they are
-                    // installed in the Space but never shown in the grid.
-                    HIDDEN_PACKAGES.contains(applicationInfo.packageName) -> false
-                    else -> true
-                }
-            }
-            appInfoList = coroutineScope {
-                visibleApps.map { applicationInfo ->
+            val sorted = if (order.isEmpty() || visible.size < 2) visible
+                         else visible.sortedWith(AppsSortComparator(order.split(",")))
+            val items = coroutineScope {
+                sorted.map { app ->
                     async {
-                        try {
-                            AppInfo(
-                                    safeLoadAppLabel(applicationInfo),
-                                    safeLoadAppIcon(applicationInfo),
-                                    applicationInfo.packageName,
-                                    false
-                            )
-                        } catch (e: Exception) {
-                            Log.e(
-                                    TAG,
-                                    "getVmInstallList: Error processing app ${applicationInfo.packageName}: ${e.message}"
-                            )
-                            null
-                        }
+                        AppInfo(safeLoadAppLabel(app), safeLoadAppIcon(app), app.packageName, false)
                     }
-                }.awaitAll().filterNotNull()
+                }.awaitAll()
             }
-
-            Log.d(
-                    TAG,
-                    "getVmInstallList: processed ${appInfoList.size} apps - ${MemoryManager.getMemoryInfo()}"
-            )
-
-            
-            
-            if (appInfoList.isEmpty()) {
-                Log.d(
-                        TAG,
-                        "getVmInstallList: No virtual apps found for userId=$userId, showing empty list (correct for new users)"
-                )
-            } else {
-                Log.d(
-                        TAG,
-                        "getVmInstallList: Showing ${appInfoList.size} virtual apps for userId=$userId"
-                )
-            }
-
-            
-            try {
-                appsLiveData.postValue(appInfoList)
-            } catch (e: Exception) {
-                Log.e(TAG, "getVmInstallList: Error posting to LiveData: ${e.message}")
-                
-                try {
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        try {
-                            appsLiveData.postValue(appInfoList)
-                        } catch (e2: Exception) {
-                            Log.e(
-                                    TAG,
-                                    "getVmInstallList: Fallback posting also failed: ${e2.message}"
-                            )
-                        }
-                    }
-                } catch (e3: Exception) {
-                    Log.e(
-                            TAG,
-                            "getVmInstallList: Could not schedule fallback posting: ${e3.message}"
-                    )
-                }
-            }
+            appsLiveData.postValue(items)
+            if (apps != null) Log.d(TAG, "SPACE_GRID_LOADED")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            Log.e(TAG, "Error in getVmInstallList: ${e.message}")
-            try {
-                appsLiveData.postValue(emptyList())
-            } catch (e2: Exception) {
-                Log.e(TAG, "getVmInstallList: Error posting empty list: ${e2.message}")
-            }
+            Log.e(TAG, "Failed to load Space apps", e)
+            appsLiveData.postValue(emptyList())
         }
     }
 

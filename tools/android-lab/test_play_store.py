@@ -17,6 +17,17 @@ class AccountFlow(unittest.TestCase):
                          "CHECKIN_TIMEOUT", "PRE_ADD_ERROR", "CHECKIN_FAILED"} <= seen)
         self.assertEqual(outcome("GOOGLE_ERROR_PAGE", seen, True), "CHECKIN_TIMEOUT")
 
+    def test_store_checkin_failures(self):
+        seen = signals("GmsPipelineLogger Failed to obtain device id\n"
+                       "Finsky: Unexpected android-id = 0\n"
+                       "Finsky: Cannot sync with 0 Android ID\n"
+                       "CheckinHelper: Checkin timed out\ncheckinResult=false")
+        self.assertEqual(seen, {"DEVICE_ID_UNAVAILABLE", "STORE_ID_ZERO", "SYNC_ID_ZERO",
+                                "CHECKIN_TIMEOUT", "CHECKIN_FAILED"})
+        self.assertEqual(outcome(None, seen, True), "CHECKIN_TIMEOUT")
+        self.assertFalse(signals("Finsky: Unexpected android-id = 00001"))
+        self.assertEqual(signals("SPACE_GRID_LOADED"), {"SPACE_PRESENT"})
+
     def test_sign_in_button_is_not_success(self):
         self.assertIsNone(login_result([{"text": "Sign in"}]))
         self.assertEqual(outcome(None, {"ACCOUNT_REQUEST"}, True), "NO_EMAIL_SCREEN")

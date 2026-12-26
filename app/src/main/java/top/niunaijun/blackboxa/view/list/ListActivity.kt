@@ -7,6 +7,7 @@ import android.view.MenuItem
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import cbfg.rvadapter.RVAdapter
 import com.ferfalk.simplesearchview.SimpleSearchView
@@ -40,7 +41,7 @@ class ListActivity : BaseActivity() {
         initToolbar(viewBinding.toolbarLayout.toolbar, R.string.installed_app, true)
 
         mAdapter =
-                RVAdapter<InstalledAppBean>(this, ListAdapter())
+                RVAdapter<InstalledAppBean>(this, ListAdapter(lifecycleScope) { viewModel.iconFor(it) })
                         .bind(viewBinding.recyclerView)
                         .setItemClickListener { _, item, _ -> finishWithResult(item.packageName) }
 
@@ -75,6 +76,7 @@ class ListActivity : BaseActivity() {
                     }
 
                     override fun onQueryTextCleared(): Boolean {
+                        filterApp("")
                         return true
                     }
 
@@ -96,19 +98,15 @@ class ListActivity : BaseActivity() {
         viewModel.loadingLiveData.observe(this) {
             if (it) {
                 viewBinding.stateView.showLoading()
-            } else {
-                viewBinding.stateView.showContent()
             }
         }
 
         viewModel.appsLiveData.observe(this) {
             if (it != null) {
                 this.appList = it
-                viewBinding.searchView.setQuery("", false)
-                filterApp("")
+                filterApp(currentQuery)
                 if (it.isNotEmpty()) {
                     viewBinding.stateView.showContent()
-                    viewModel.previewInstalledList()
                 } else {
                     viewBinding.stateView.showEmpty()
                 }
@@ -121,7 +119,7 @@ class ListActivity : BaseActivity() {
         val newList =
                 this.appList.filter {
                     it.isSystemApp == showSystemApps &&
-                            (it.name.contains(newText, true) or it.packageName.contains(newText, true))
+                            (newText.isEmpty() || it.name.contains(newText, true) || it.packageName.contains(newText, true))
                 }
         mAdapter.setItems(newList)
     }

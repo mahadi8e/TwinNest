@@ -2,10 +2,9 @@ package top.niunaijun.blackbox.utils;
 
 import java.io.File;
 import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -13,14 +12,22 @@ import top.niunaijun.blackbox.BlackBoxCore;
 
 
 public class AbiUtils {
-    private final Set<String> mLibs = new HashSet<>();
-    private static final Map<File, AbiUtils> sAbiUtilsMap = new HashMap<>();
+    private boolean arm32, arm64, scanned;
+    private final long modified, length;
+    private static final Map<File, AbiUtils> sAbiUtilsMap = Collections.synchronizedMap(
+            new LinkedHashMap<File, AbiUtils>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<File, AbiUtils> eldest) {
+                    return size() > 512;
+                }
+            });
 
     public static boolean isSupport(File apkFile) {
         AbiUtils abiUtils = sAbiUtilsMap.get(apkFile);
-        if (abiUtils == null) {
+        if (abiUtils == null || abiUtils.modified != apkFile.lastModified()
+                || abiUtils.length != apkFile.length()) {
             abiUtils = new AbiUtils(apkFile);
-            sAbiUtilsMap.put(apkFile, abiUtils);
+            if (abiUtils.scanned) sAbiUtilsMap.put(apkFile, abiUtils);
         }
         if (abiUtils.isEmptyAib()) {
             return true;
@@ -34,37 +41,33 @@ public class AbiUtils {
     }
 
     public AbiUtils(File apkFile) {
-        ZipFile zipFile = null;
-        try {
-            zipFile = new ZipFile(apkFile);
+        modified = apkFile.lastModified();
+        length = apkFile.length();
+        try (ZipFile zipFile = new ZipFile(apkFile)) {
             Enumeration<? extends ZipEntry> entries = zipFile.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry zipEntry = entries.nextElement();
                 String name = zipEntry.getName();
-                if (name.startsWith("lib/arm64-v8a")) {
-                    mLibs.add("arm64-v8a");
-                } else if (name.startsWith("lib/armeabi")) {
-                    mLibs.add("armeabi");
-                } else if (name.startsWith("lib/armeabi-v7a")) {
-                    mLibs.add("armeabi-v7a");
-                }
+                if (name.startsWith("lib/arm64-v8a/")) arm64 = true;
+                else if (name.startsWith("lib/armeabi/") || name.startsWith("lib/armeabi-v7a/")) arm32 = true;
+                if (arm32 && arm64) break;
             }
         } catch (Exception e) {
-            e.printStackTrace();
-        } finally {
-            CloseUtils.close(zipFile);
+            // Do not remember incomplete results from transient read failures.
+            return;
         }
+        scanned = true;
     }
 
     public boolean is64Bit() {
-        return mLibs.contains("arm64-v8a");
+        return arm64;
     }
 
     public boolean is32Bit() {
-        return mLibs.contains("armeabi") || mLibs.contains("armeabi-v7a");
+        return arm32;
     }
 
     public boolean isEmptyAib() {
-        return mLibs.isEmpty();
+        return !arm32 && !arm64;
     }
 }

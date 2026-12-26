@@ -46,7 +46,8 @@ class GmsManagerActivity : LoadingActivity() {
             hideLoading()
             mAdapter.setItems(spaces)
             val empty = spaces.isNullOrEmpty()
-            viewBinding.retrySpaces.visibility = if (empty) View.VISIBLE else View.GONE
+            viewBinding.retrySpaces.visibility =
+                if (empty || spaces.orEmpty().any { !it.canChange }) View.VISIBLE else View.GONE
             viewBinding.recyclerView.visibility = if (empty) View.GONE else View.VISIBLE
             if (empty) {
                 viewBinding.authenticatorStatus.setText(R.string.gms_spaces_empty)
@@ -93,6 +94,7 @@ class GmsManagerActivity : LoadingActivity() {
                 val checkbox = view.findViewById<Switch>(R.id.checkbox)
                 // Keep the last confirmed state on cancel, back and outside taps.
                 checkbox.isChecked = item.isInstalledGms
+                if (!item.canChange) return@setItemClickListener
                 if (item.isInstalledGms) {
                     uninstallGms(item.userID)
                 } else {

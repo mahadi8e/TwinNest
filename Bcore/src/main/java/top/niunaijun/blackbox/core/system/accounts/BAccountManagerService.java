@@ -8,7 +8,6 @@ import android.accounts.IAccountAuthenticator;
 import android.accounts.IAccountAuthenticatorResponse;
 import android.accounts.IAccountManagerResponse;
 import android.annotation.SuppressLint;
-import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
@@ -93,10 +92,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     
     private static final int MESSAGE_TIMED_OUT = 3;
 
-    // TwinSpace, 2026-11-29 (TS_ACCT): 20s watchdog per Session.
-    // If the authenticator never calls back (no onResult/onError),
-    // log "NO CALLBACK" once and dump the guest pids. Diagnostic
-    // only -- it never cancels the session or changes behaviour.
+    // Diagnostic only. Never cancel a pending sign-in or dump process details.
     private static final long WATCHDOG_TIMEOUT_MS = 20000;
     private static final int MESSAGE_COPY_SHARED_ACCOUNT = 4;
 
@@ -1737,35 +1733,35 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         private int mNumRequestContinued = 0;
         private int mNumErrors = 0;
 
-        // TwinSpace, 2026-11-29 (TS_ACCT): 20s watchdog. Set when
-        // onResult/onError arrives; the watchdog logs "NO CALLBACK"
-        // once and dumps the guest pids if neither ever arrives.
-        private boolean mCallbackReceived = false;
-        private boolean mWatchdogFired = false;
+        // Binder callbacks can race bind() and run on a different thread.
+        private boolean finishedWatching;
         private final Runnable mWatchdogRunnable = new Runnable() {
             @Override
             public void run() {
-                if (mCallbackReceived || mWatchdogFired) return;
-                mWatchdogFired = true;
-                long elapsedMs = SystemClock.elapsedRealtime() - mCreationTime;
-                Log.e(TS_ACCT, "NO CALLBACK type=" + mAccountType + " elapsedMs=" + elapsedMs);
-                // Dump the guest processes' pids so the log shows
-                // whether the authenticator's process is even alive.
-                try {
-                    ActivityManager am = (ActivityManager) mContext.getSystemService(Context.ACTIVITY_SERVICE);
-                    List<ActivityManager.RunningAppProcessInfo> procs = am == null ? null : am.getRunningAppProcesses();
-                    if (procs == null) {
-                        Log.e(TS_ACCT, "NO CALLBACK proc list null");
-                    } else {
-                        for (ActivityManager.RunningAppProcessInfo proc : procs) {
-                            Log.e(TS_ACCT, "NO CALLBACK proc pid=" + proc.pid + " process=" + proc.processName + " uid=" + proc.uid);
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.e(TS_ACCT, "NO CALLBACK proc dump FAILED " + e);
+                synchronized (this) {
+                    if (finishedWatching) return;
+                    finishedWatching = true;
+                    Log.w(TS_ACCT, "NO CALLBACK type=" + mAccountType + " elapsedMs="
+                            + (SystemClock.elapsedRealtime() - mCreationTime));
                 }
             }
         };
+
+        private void startWatching() {
+            synchronized (mWatchdogRunnable) {
+                if (!finishedWatching) {
+                    mHandler.postDelayed(mWatchdogRunnable, WATCHDOG_TIMEOUT_MS);
+                }
+            }
+        }
+
+        private void stopWatching() {
+            synchronized (mWatchdogRunnable) {
+                if (finishedWatching) return;
+                finishedWatching = true;
+                mHandler.removeCallbacks(mWatchdogRunnable);
+            }
+        }
 
         IAccountAuthenticator mAuthenticator = null;
 
@@ -1845,6 +1841,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         }
 
         private void close() {
+            stopWatching();
             synchronized (mSessions) {
                 if (mSessions.remove(toString()) == null) {
                     
@@ -1894,10 +1891,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                 Log.d(TAG, "bind attempt failed for " + toDebugString());
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
             } else {
-                // TwinSpace, 2026-11-29 (TS_ACCT): arm the 20s
-                // watchdog. It only logs; it never cancels anything.
-                // onResult/onError disarm it (see below).
-                mHandler.postDelayed(mWatchdogRunnable, WATCHDOG_TIMEOUT_MS);
+                startWatching();
             }
         }
 
@@ -1986,10 +1980,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         @Override
         public void onResult(Bundle result) {
             mNumResults++;
-            // TwinSpace, 2026-11-29 (TS_ACCT): a callback arrived --
-            // disarm the 20s watchdog.
-            mCallbackReceived = true;
-            mHandler.removeCallbacks(mWatchdogRunnable);
+            stopWatching();
             // TwinSpace, 2026-11-29 (TS_ACCT): log EVERY callback,
             // not just ones with a KEY_INTENT -- a null/empty bundle
             // or an error bundle is silent otherwise, and the Play
@@ -2108,10 +2099,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         @Override
         public void onError(int errorCode, String errorMessage) {
             mNumErrors++;
-            // TwinSpace, 2026-11-29 (TS_ACCT): a callback arrived --
-            // disarm the 20s watchdog.
-            mCallbackReceived = true;
-            mHandler.removeCallbacks(mWatchdogRunnable);
+            stopWatching();
             // TwinSpace, 2026-11-29 (TS_ACCT): onError was silent --
             // log it so a rejected/failed authenticator call shows.
             Log.e(TS_ACCT, "Session.onError type=" + mAccountType + " code=" + errorCode + " elapsedMs=" + (SystemClock.elapsedRealtime() - mCreationTime));
