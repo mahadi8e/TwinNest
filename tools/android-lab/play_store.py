@@ -312,7 +312,9 @@ def setup_timings(log):
     for name, pattern in (
             ("Account preparation", r"Account preparation elapsedMs="),
             ("Authenticator connection", r"onServiceConnected [^\n]*? type=com\.google bindElapsedMs=")):
-        match = re.search(r"TS_ACCT(?:\(\s*\d+\))?: " + pattern + r"(\d{1,6})(?=\s|$)", log)
+        # Brief logcat pads short tags before the PID. Keep matches on one line.
+        prefix = r"\bTS_ACCT[ \t]*(?:\([ \t]*[0-9]+\))?:[ \t]+"
+        match = re.search(prefix + pattern + r"([0-9]{1,6})(?=\s|$)", log)
         if match:
             timings[name] = int(match[1])
     return timings

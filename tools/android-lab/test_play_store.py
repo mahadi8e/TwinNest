@@ -29,6 +29,14 @@ D/TS_ACCT( 57): Account preparation elapsedMs=90"""
         self.assertEqual(setup_timings("TS_ACCT: Account preparation elapsedMs=99@example.invalid"), {})
         self.assertEqual(setup_timings("TS_ACCT: onServiceConnected c\n type=com.google bindElapsedMs=8"), {})
 
+    def test_padded_brief_logcat_tag(self):
+        data = ("D/TS_ACCT (  108): Account preparation elapsedMs=12\n"
+                "D/TS_ACCT (  108): onServiceConnected component type=com.google bindElapsedMs=234\n")
+        self.assertEqual(setup_timings(data),
+                         {"Account preparation": 12, "Authenticator connection": 234})
+        self.assertEqual(setup_timings("TS_ACCT\n(  108): Account preparation elapsedMs=12"), {})
+        self.assertEqual(setup_timings("OTHER_TS_ACCT ( 108): Account preparation elapsedMs=12"), {})
+
     def test_read_only_known_timing_fields(self):
         self.assertIsNone(startup_ms("WaitTime: 800\nActivity: private"))
         self.assertEqual(startup_ms("Status: ok\nTotalTime: 1270\nWaitTime: 1400"), 1270)

@@ -11,6 +11,20 @@
 
 The test stops before entering an account. The only text typed is the package search term `vending` in the TwinSpace picker. If the field is missing, the lab can classify one screen locally with Tesseract on the empty emulator. This offline check reports only a fixed label, such as `EMAIL_FORM_VISIBLE` or `GOOGLE_ERROR_PAGE`. It cannot pass a run. The runner discards its virtual device. No UI dumps, screenshots or raw logcat are published. The workflow has read-only repository access and uses an already signed artifact.
 
+## Account timing
+
+| Measurement | Starts | Ends |
+| --- | --- | --- |
+| Account preparation | Entry to the account request | Local account lookup completed |
+| Authenticator connection | Session creation | Service connected |
+| First account callback | Session creation | First Google result received |
+
+Connection time is included in the first callback time. Do not add them. A missing callback has no measured duration. These timings do not measure Google's network latency.
+
+### 4.0.7 results
+
+The [signed build](https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/51977175037) installed on both [Android 16 emulators](https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/51977731160). Both setup routes reached the account request. The Store logged a permission denial before the tap. A Play services process reported a native link error after the request. Neither test confirmed the email screen. The system controls recorded check-in, also without a confirmed email field. These observations do not identify a single cause.
+
 ## Reading a failed run
 
 Open the run summary and follow the build link to identify the APK under test. Check the last **Stage**, the observed markers and the **Result** together. Compare **Before request** with **After request** to distinguish an earlier startup crash from a sign-in failure. Crash categories are grouped by exception. The lab reports known Android method and permission names, native loader error categories and any verifiable TwinSpace source locations. A listed permission describes an error and does not mean the app should request it. Only a new account request after the tap can confirm the sign-in path. An unrelated startup crash still fails the overall stability check. Individual markers can have multiple causes.
@@ -38,4 +52,4 @@ Run from the repository root with Python 3 and a JDK 17 or later.
 python3 -B -m unittest discover -s tools/android-lab -v
 ```
 
-The tests compile the real GMS setup logic with an in-memory Space service. They cover partial installs, missing host dependencies, retries, isolation and preservation of existing apps. A simulated Binder exercises service death, delayed callbacks, cache invalidation and retry timing against the real service manager client. The screen tests use synthetic labels and log fragments. Only the GitHub-hosted job starts an emulator.
+The tests compile the real GMS setup logic with an in-memory Space service. They cover partial installs, missing host dependencies, retries, isolation and preservation of existing apps. A simulated Binder exercises service death, delayed callbacks, cache invalidation and retry timing against the real service manager client. The screen tests use synthetic labels and log fragments. Session tests exercise disconnects, early callbacks and same-Space result delivery. Timing tests cover padded and unpadded log tags. Only the GitHub-hosted job starts an emulator.
