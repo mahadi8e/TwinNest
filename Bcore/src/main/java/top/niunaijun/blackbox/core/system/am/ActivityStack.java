@@ -61,7 +61,9 @@ public class ActivityStack {
                 case LAUNCH_TIME_OUT:
                     ActivityRecord record = (ActivityRecord) msg.obj;
                     if (record != null) {
-                        mLaunchingActivities.remove(record);
+                        synchronized (mLaunchingActivities) {
+                            mLaunchingActivities.remove(record);
+                        }
                     }
                     break;
                 default:
@@ -110,7 +112,8 @@ public class ActivityStack {
         ActivityInfo activityInfo = resolveInfo.activityInfo;
 
         ActivityRecord sourceRecord = findActivityRecordByToken(userId, resultTo);
-        if (sourceRecord == null) {
+        if (sourceRecord == null || !sourceRecord.isUsable()) {
+            sourceRecord = null;
             resultTo = null;
         }
         TaskRecord sourceTask = null;
@@ -145,6 +148,10 @@ public class ActivityStack {
         if (taskRecord == null || taskRecord.needNewTask()) {
             return startActivityInNewTaskLocked(userId, intent, activityInfo, launchModeFlags);
         }
+        ActivityRecord topActivityRecord = taskRecord.getTopActivityRecord();
+        if (topActivityRecord == null) {
+            return startActivityInNewTaskLocked(userId, intent, activityInfo, launchModeFlags);
+        }
         
         // A denied task reorder cannot count as a successful launch.
         boolean movedToFront = tryMoveTaskToFront(taskRecord.id);
@@ -158,10 +165,10 @@ public class ActivityStack {
                 && ComponentUtils.intentFilterEquals(taskRecord.rootIntent, intent)
                 && taskRecord.rootIntent.getFlags() == intent.getFlags();
 
-        if (startTaskToFront && movedToFront)
+        if (startTaskToFront && movedToFront && topActivityRecord.isUsable())
             return 0;
-
-        ActivityRecord topActivityRecord = taskRecord.getTopActivityRecord();
+        if (!topActivityRecord.isUsable())
+            return startActivityInNewTaskLocked(userId, intent, activityInfo, launchModeFlags);
         ActivityRecord targetActivityRecord = findActivityRecordByComponentName(userId, ComponentUtils.toComponentName(activityInfo));
         ActivityRecord newIntentRecord = null;
         boolean ignore = false;
@@ -195,7 +202,8 @@ public class ActivityStack {
             } else {
                 synchronized (mLaunchingActivities) {
                     for (ActivityRecord launchingActivity : mLaunchingActivities) {
-                        if (!launchingActivity.finished && launchingActivity.component.equals(intent.getComponent())) {
+                        if (!launchingActivity.finished && launchingActivity.userId == userId &&
+                                launchingActivity.component.equals(intent.getComponent())) {
                             
                             ignore = true;
                         }
@@ -420,7 +428,7 @@ public class ActivityStack {
         for (TaskRecord next : mTasks.values()) {
             if (userId == next.userId) {
                 for (ActivityRecord activity : next.activities) {
-                    if (activity.component.equals(componentName)) {
+                    if (activity.isUsable() && activity.component.equals(componentName)) {
                         record = activity;
                         break;
                     }
