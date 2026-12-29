@@ -101,7 +101,7 @@ android {
     }
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            output.outputFileName = "TwinSpace_${variant.versionName}_${output.baseName}.apk"
+            output.outputFileName = "TwinNest_${variant.versionName}_${output.baseName}.apk"
         }
     }
 }

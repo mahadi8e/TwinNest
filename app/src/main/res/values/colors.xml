@@ -1,25 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- TwinSpace palette: black & white only. The legacy colour names are kept
-         (they are referenced all over the upstream layouts) but redefined to the
-         black & white dark palette so every existing screen follows the theme. -->
-    <color name="primary">#000000</color>
-    <color name="primary_dark">#000000</color>
-    <color name="primary_light">#161616</color>
-    <color name="accent">#FFFFFF</color>
-    <color name="primary_text">#FFFFFF</color>
-    <color name="secondary_text">#9E9E9E</color>
+    <color name="primary">#141824</color>
+    <color name="primary_dark">#141824</color>
+    <color name="primary_light">#30374A</color>
+    <color name="accent">#B6D6E0</color>
+    <color name="primary_text">#EDF1F8</color>
+    <color name="secondary_text">#B1BACE</color>
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
-
-    <!-- TwinSpace black & white palette -->
-    <color name="ts_background">#000000</color>
-    <color name="ts_surface">#121212</color>
-    <color name="ts_surface_variant">#161616</color>
-    <color name="ts_stroke">#2A2A2A</color>
-    <color name="ts_text_primary">#FFFFFF</color>
-    <color name="ts_text_secondary">#9E9E9E</color>
-
-    <!-- Adaptive launcher icon background (TwinSpace icon, 2026-11-17) -->
-    <color name="ic_launcher_background">#000000</color>
+    <color name="ts_background">#141824</color>
+    <color name="ts_surface">#202638</color>
+    <color name="ts_surface_variant">#30374A</color>
+    <color name="ts_stroke">#30374A</color>
+    <color name="ts_text_primary">#EDF1F8</color>
+    <color name="ts_text_secondary">#B1BACE</color>
+    <color name="tn_primary_action">#4E687A</color>
+    <color name="tn_nav_selected">#4D5B69</color>
+    <color name="ic_launcher_background">#F7F4EC</color>
 </resources>

@@ -19,7 +19,6 @@ import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
-import top.niunaijun.blackboxa.databinding.ItemNewSpaceBinding
 import top.niunaijun.blackboxa.databinding.ItemSpaceCardBinding
 import top.niunaijun.blackboxa.util.GmsPrompt
 import top.niunaijun.blackboxa.util.InjectionUtil
@@ -107,11 +106,28 @@ class SpacesAdapter(
 
     private val states = mutableMapOf<Int, SpaceState>()
     private var userIds: List<Int> = emptyList()
+    private var query = ""
+
+    fun setQuery(value: String) {
+        query = value.trim()
+        notifyDataSetChanged()
+    }
+
+    private fun visibleUserIds(): List<Int> {
+        if (query.isEmpty()) return userIds
+        return userIds.filter { id ->
+            val position = userIds.indexOf(id)
+            displayName(id, position).contains(query, ignoreCase = true) ||
+                states[id]?.items.orEmpty().any {
+                    it.name.contains(query, ignoreCase = true) || it.packageName.contains(query, ignoreCase = true)
+                }
+        }
+    }
+
+    fun positionForUser(userId: Int): Int = visibleUserIds().indexOf(userId)
 
     companion object {
         private const val TAG = "SpacesAdapter"
-        private const val TYPE_SPACE = 0
-        private const val TYPE_NEW_SPACE = 1
     }
 
     fun submitSpaces(ids: List<Int>) {
@@ -210,10 +226,13 @@ class SpacesAdapter(
     }
 
     private fun notifySpaceChanged(userId: Int) {
-        val index = userIds.indexOf(userId)
-        if (index >= 0) {
-            notifyItemChanged(index)
+        if (query.isNotEmpty()) {
+            // A loaded app can make a previously hidden Space match.
+            notifyDataSetChanged()
+            return
         }
+        val index = userIds.indexOf(userId)
+        if (index >= 0) notifyItemChanged(index)
     }
 
     private fun displayName(userId: Int, position: Int): String {
@@ -226,34 +245,21 @@ class SpacesAdapter(
         }
     }
 
-    override fun getItemCount(): Int = userIds.size + 1
+    override fun getItemCount(): Int = visibleUserIds().size
 
-    override fun getItemViewType(position: Int): Int =
-            if (position < userIds.size) TYPE_SPACE else TYPE_NEW_SPACE
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        val inflater = LayoutInflater.from(parent.context)
-        return if (viewType == TYPE_SPACE) {
-            SpaceVH(ItemSpaceCardBinding.inflate(inflater, parent, false))
-        } else {
-            NewSpaceVH(ItemNewSpaceBinding.inflate(inflater, parent, false))
-        }
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+        SpaceVH(ItemSpaceCardBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        if (holder is SpaceVH && position < userIds.size) {
-            bindSpace(holder, userIds[position], position)
-        } else if (holder is NewSpaceVH) {
-            holder.binding.newSpaceCard.setOnClickListener {
-                callbacks.onAddApp(nextNewUserId())
-            }
-        }
+        val id = visibleUserIds().getOrNull(position) ?: return
+        if (holder is SpaceVH) bindSpace(holder, id, userIds.indexOf(id))
     }
 
     private fun bindSpace(holder: SpaceVH, userId: Int, position: Int) {
         val state = ensureState(userId)
         holder.binding.spaceBadge.text = (position + 1).toString()
         holder.binding.spaceName.text = displayName(userId, position)
+        holder.binding.spaceAdd.setOnClickListener { callbacks.onAddApp(userId) }
         holder.binding.spaceMenu.setOnClickListener { view ->
             showSpaceMenu(view, userId, position)
         }
@@ -490,6 +496,4 @@ class SpacesAdapter(
     private class SpaceVH(val binding: ItemSpaceCardBinding) :
             RecyclerView.ViewHolder(binding.root)
 
-    private class NewSpaceVH(val binding: ItemNewSpaceBinding) :
-            RecyclerView.ViewHolder(binding.root)
 }

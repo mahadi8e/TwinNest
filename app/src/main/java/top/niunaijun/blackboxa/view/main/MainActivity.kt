@@ -1,6 +1,17 @@
 package top.niunaijun.blackboxa.view.main
 
 import android.content.Context
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.text.TextWatcher
+import android.text.Editable
+import android.widget.LinearLayout
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.widget.PopupMenu
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.recyclerview.widget.RecyclerView
+import top.niunaijun.blackboxa.view.setting.SettingFragment
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
@@ -24,7 +35,6 @@ import top.niunaijun.blackboxa.util.inflate
 import top.niunaijun.blackboxa.view.base.LoadingActivity
 import top.niunaijun.blackboxa.view.fake.FakeManagerActivity
 import top.niunaijun.blackboxa.view.list.ListActivity
-import top.niunaijun.blackboxa.view.setting.SettingActivity
 import top.niunaijun.blackboxa.vpn.TwinSpaceVpn
 
 /**
@@ -37,6 +47,9 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
     private val viewBinding: ActivityMainBinding by inflate()
 
     private lateinit var spacesAdapter: SpacesAdapter
+    private var activeTab = 0
+    private lateinit var tabBackCallback: OnBackPressedCallback
+    private val settingsTag = "twinnest_settings_tab"
 
     /**
      * TwinSpace: onStart() used to reload every Space on every return to
@@ -72,6 +85,7 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeTab = savedInstanceState?.getInt("tn_active_tab", 0)?.coerceIn(0, 2) ?: 0
         Log.e("TS_BOOT", "MainActivity.onCreate start")
 
         // TwinSpace diagnostic: if the previous launch crashed, show the
@@ -104,9 +118,9 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
             }
 
             setContentView(viewBinding.root)
-            initToolbar(viewBinding.toolbarLayout.toolbar, R.string.app_name)
             initSpaces()
             initFab()
+            initChrome()
 
             checkStoragePermission()
 
@@ -182,7 +196,7 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
         textView.setPadding(pad, pad, pad, pad)
         scroll.addView(textView)
         AlertDialog.Builder(this)
-            .setTitle("TwinSpace crash report")
+            .setTitle("TwinNest crash report")
             .setView(scroll)
             .setPositiveButton("Share") { _, _ ->
                 CrashReporter.shareReport(this, report)
@@ -207,7 +221,7 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
         textView.setPadding(pad, pad, pad, pad)
         scroll.addView(textView)
         AlertDialog.Builder(this)
-            .setTitle("TwinSpace died on startup")
+            .setTitle("TwinNest died on startup")
             .setView(scroll)
             .setPositiveButton("Share") { _, _ ->
                 CrashReporter.shareReport(this, text)
@@ -256,6 +270,7 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
         try {
             val userIds = BlackBoxCore.get().users.map { it.id }
             spacesAdapter.submitSpaces(userIds)
+            if (activeTab == 1) renderSpaceOverview(userIds)
             // A GMS install/uninstall (GMS Manager) adds or removes apps
             // INSIDE an existing space, so the user list is unchanged --
             // but the Space grid must still reload live, or the Google
@@ -290,34 +305,168 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
     }
 
     private fun initFab() {
-        try {
-            viewBinding.fab.setOnClickListener {
-                try {
-                    val userIds = BlackBoxCore.get().users.map { it.id }
-                    if (userIds.isEmpty()) {
-                        onAddApp(0)
-                        return@setOnClickListener
-                    }
-                    val labels =
-                            userIds.mapIndexed { index, userId -> spaceLabel(userId, index) } +
-                                    getString(R.string.new_space).trim()
-                    AlertDialog.Builder(this)
-                            .setTitle(R.string.choose_space)
-                            .setItems(labels.toTypedArray()) { _, which ->
-                                if (which < userIds.size) {
-                                    onAddApp(userIds[which])
-                                } else {
-                                    onAddApp(spacesAdapter.nextNewUserId())
-                                }
-                            }
-                            .show()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error handling FAB click: ${e.message}")
+        viewBinding.fab.setOnClickListener {
+            try {
+                onAddApp(spacesAdapter.nextNewUserId())
+            } catch (e: Exception) {
+                Log.e(TAG, "New Space picker unavailable", e)
+            }
+        }
+    }
+
+    private fun initChrome() {
+        viewBinding.root.isFocusableInTouchMode = true
+        viewBinding.navHome.setOnClickListener { selectTab(0) }
+        viewBinding.navSpaces.setOnClickListener { selectTab(1) }
+        viewBinding.navSettings.setOnClickListener { selectTab(2) }
+        viewBinding.homeSearch.setOnClickListener {
+            if (viewBinding.searchField.visibility == View.VISIBLE) closeSearch()
+            else {
+                viewBinding.searchField.visibility = View.VISIBLE
+                viewBinding.searchField.requestFocus()
+                val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                viewBinding.searchField.post { keyboard.showSoftInput(viewBinding.searchField, InputMethodManager.SHOW_IMPLICIT) }
+                syncBack()
+            }
+        }
+        viewBinding.homeMenu.setOnClickListener { anchor ->
+            PopupMenu(this, anchor).apply {
+                inflate(R.menu.menu_main)
+                setOnMenuItemClickListener { onOptionsItemSelected(it) }
+                show()
+            }
+        }
+        viewBinding.searchField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                spacesAdapter.setQuery(s?.toString().orEmpty())
+                updateNoResults()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        spacesAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() = updateNoResults()
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = updateNoResults()
+        })
+        tabBackCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                if (activeTab != 0) selectTab(0) else closeSearch()
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, tabBackCallback)
+        selectTab(activeTab)
+    }
+
+    private fun syncBack() {
+        if (this::tabBackCallback.isInitialized) {
+            tabBackCallback.isEnabled = activeTab != 0 || viewBinding.searchField.visibility == View.VISIBLE
+        }
+    }
+
+    private fun closeSearch() {
+        if (viewBinding.searchField.visibility == View.VISIBLE) {
+            val keyboard = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            keyboard.hideSoftInputFromWindow(viewBinding.searchField.windowToken, 0)
+            viewBinding.searchField.setText("")
+            viewBinding.searchField.clearFocus()
+            viewBinding.searchField.visibility = View.GONE
+            viewBinding.root.requestFocus()
+        }
+        updateNoResults()
+        syncBack()
+    }
+
+    private fun updateNoResults() {
+        if (!this::spacesAdapter.isInitialized) return
+        viewBinding.noResults.visibility =
+            if (activeTab == 0 && viewBinding.searchField.text.isNotBlank() && spacesAdapter.itemCount == 0)
+                View.VISIBLE else View.GONE
+    }
+
+    private fun selectTab(index: Int) {
+        if (index != 0) closeSearch()
+        activeTab = index
+        viewBinding.spacesRecycler.visibility = if (index == 0) View.VISIBLE else View.GONE
+        viewBinding.spacesPanel.visibility = if (index == 1) View.VISIBLE else View.GONE
+        viewBinding.settingsPanel.visibility = if (index == 2) View.VISIBLE else View.GONE
+        viewBinding.homeSearch.visibility = if (index == 0) View.VISIBLE else View.GONE
+        viewBinding.fab.visibility = if (index == 2) View.GONE else View.VISIBLE
+        viewBinding.headerTitle.setText(when (index) { 1 -> R.string.tn_spaces; 2 -> R.string.tn_settings; else -> R.string.tn_app_name })
+        viewBinding.headerSubtitle.visibility = if (index == 0) View.VISIBLE else View.GONE
+        val tabs = arrayOf(viewBinding.navHome, viewBinding.navSpaces, viewBinding.navSettings)
+        val labels = arrayOf(viewBinding.navHomeLabel, viewBinding.navSpacesLabel, viewBinding.navSettingsLabel)
+        val icons = arrayOf(viewBinding.navHomeIcon, viewBinding.navSpacesIcon, viewBinding.navSettingsIcon)
+        tabs.forEachIndexed { i, tab ->
+            val selected = i == index
+            tab.isSelected = selected
+            tab.setBackgroundResource(if (selected) R.drawable.tn_nav_indicator else android.R.color.transparent)
+            val params = tab.layoutParams as LinearLayout.LayoutParams
+            params.weight = if (selected) 1.65f else 1f
+            tab.layoutParams = params
+            labels[i].visibility = if (selected) View.VISIBLE else View.GONE
+            icons[i].setColorFilter(ContextCompat.getColor(this, if (selected) R.color.accent else R.color.ts_text_secondary))
+        }
+        if (index == 1) renderSpaceOverview(lastRefreshedUserIds)
+        if (!supportFragmentManager.isStateSaved) {
+            val existing = supportFragmentManager.findFragmentByTag(settingsTag)
+            if (index == 2) {
+                val transaction = supportFragmentManager.beginTransaction()
+                if (existing == null) {
+                    transaction.add(R.id.settingsPanel, SettingFragment(), settingsTag)
+                } else {
+                    transaction.show(existing).setMaxLifecycle(existing, Lifecycle.State.RESUMED)
+                }
+                transaction.commitNow()
+            } else if (existing != null && !existing.isHidden) {
+                supportFragmentManager.beginTransaction().hide(existing)
+                    .setMaxLifecycle(existing, Lifecycle.State.STARTED).commitNow()
+            }
+        }
+        updateNoResults()
+        syncBack()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun renderSpaceOverview(ids: List<Int>) {
+        viewBinding.spacesList.removeAllViews()
+        if (ids.isEmpty()) {
+            val empty = TextView(this).apply {
+                setText(R.string.tn_no_spaces)
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ts_text_secondary))
+                textSize = 14f
+                setPadding(dp(12), dp(14), dp(12), dp(14))
+            }
+            viewBinding.spacesList.addView(empty)
+            return
+        }
+        ids.forEachIndexed { index, id ->
+            val label = spaceLabel(id, index)
+            val row = TextView(this).apply {
+                text = label
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ts_text_primary))
+                textSize = 17f
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minHeight = dp(60)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                setBackgroundResource(R.drawable.tn_card)
+                isFocusable = true
+                isClickable = true
+                contentDescription = getString(R.string.tn_open_space, label)
+                setOnClickListener {
+                    selectTab(0)
+                    val position = spacesAdapter.positionForUser(id)
+                    if (position >= 0) viewBinding.spacesRecycler.scrollToPosition(position)
                 }
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in initFab: ${e.message}")
+            val params = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            viewBinding.spacesList.addView(row, params)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("tn_active_tab", activeTab)
+        super.onSaveInstanceState(outState)
     }
 
     // SpacesAdapter.Callbacks
@@ -534,7 +683,7 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
         try {
             when (item.itemId) {
                 R.id.main_setting -> {
-                    SettingActivity.start(this)
+                    selectTab(2)
                 }
                 R.id.fake_location -> {
                     // TwinSpace, 2026-11-27: edit the FIRST space, not a
