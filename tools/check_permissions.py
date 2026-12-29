@@ -36,3 +36,14 @@ ui_names = [item.text for item in inventory.find("string-array").findall("item")
 assert len(ui_names) == len(set(ui_names)), "Duplicate UI inventory entries"
 assert set(ui_names) == set(all_names), (set(all_names) - set(ui_names), set(ui_names) - set(all_names))
 print(f"PASS: all {len(ui_names)} distinct source permissions included in the UI inventory")
+
+# Check that the collapsed screen's priority list is a unique subset of the full inventory.
+import re
+ui = (ROOT / "app/src/main/java/top/niunaijun/blackboxa/view/setting/PermissionsActivity.kt").read_text()
+priority_block = ui.split("private val importantPermissions = linkedMapOf(", 1)[1].split("\n    )", 1)[0]
+priority = re.findall(r'"(android\.permission\.[^"]+)"\s+to\s+', priority_block)
+assert len(priority) == len(set(priority)) and 0 < len(priority) < len(ui_names)
+assert set(priority) <= set(ui_names), set(priority) - set(ui_names)
+assert "entries.filterNot { it.name in importantPermissions }" in ui
+assert "section.isVisible = showMore" in ui
+print(f"PASS: {len(priority)} priority and {len(set(ui_names) - set(priority))} additional source permissions")

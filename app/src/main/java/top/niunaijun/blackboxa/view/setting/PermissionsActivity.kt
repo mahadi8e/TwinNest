@@ -41,12 +41,19 @@ class PermissionsFragment : PreferenceFragmentCompat() {
     private data class Access(val label: String, val status: String, val detail: String, val intent: Intent? = null)
     private var hostRequests: Set<String> = emptySet()
     private var inventoryAvailable = false
+    private var showMore = false
     private val ctx: Context get() = requireContext()
     private val pm: PackageManager get() = ctx.packageManager
     private val packageUri: Uri get() = Uri.parse("package:" + ctx.packageName)
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        showMore = savedInstanceState?.getBoolean("tn_show_more", false) ?: false
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("tn_show_more", showMore)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -134,6 +141,21 @@ class PermissionsFragment : PreferenceFragmentCompat() {
 
     private data class PermissionRow(val name: String, val label: String, val status: String, val intent: Intent? = null)
 
+    // Display order only: these are common host capabilities, not a demand to
+    // grant every item. Storage access and notifications depend on the feature/OS.
+    private val importantPermissions = linkedMapOf(
+        "android.permission.INTERNET" to "Internet",
+        "android.permission.ACCESS_NETWORK_STATE" to "Network status",
+        "android.permission.QUERY_ALL_PACKAGES" to "Installed apps visibility",
+        "android.permission.FOREGROUND_SERVICE" to "Foreground service",
+        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" to "Foreground service (special use)",
+        "android.permission.POST_NOTIFICATIONS" to "Notifications",
+        "android.permission.READ_EXTERNAL_STORAGE" to "Read files (legacy)",
+        "android.permission.WRITE_EXTERNAL_STORAGE" to "Write files (legacy)",
+        "android.permission.MANAGE_EXTERNAL_STORAGE" to "All files access (optional)",
+        "android.permission.WAKE_LOCK" to "Wake lock"
+    )
+
     private fun rebuild() {
         val screen = preferenceManager.createPreferenceScreen(ctx)
         preferenceScreen = screen
@@ -186,13 +208,42 @@ class PermissionsFragment : PreferenceFragmentCompat() {
             }
         }
 
-        fun addRows(title: String, entries: List<PermissionRow>) {
-            if (entries.isEmpty()) return
-            val section = category(screen, "$title (${entries.size})")
-            entries.forEach { item ->
-                val action: (() -> Unit)? = item.intent?.let { intent -> { open(intent) } }
-                row(section, item.label, item.status + "\n" + item.name, action)
+        fun addPermissionRow(section: PreferenceCategory, item: PermissionRow) {
+            val action: (() -> Unit)? = item.intent?.let { intent -> { open(intent) } }
+            val label = importantPermissions[item.name] ?: item.label
+            row(section, label, item.status + "\n" + item.name, action)
+        }
+
+        val byName = (runtime + managed + readOnly + unavailable).associateBy { it.name }
+        val important = category(screen, "Important for cloning")
+        importantPermissions.keys.mapNotNull { byName[it] }.forEach { addPermissionRow(important, it) }
+        // Notification access can still be managed on devices without the
+        // POST_NOTIFICATIONS runtime permission.
+        if (Build.VERSION.SDK_INT < 33 || "android.permission.POST_NOTIFICATIONS" !in hostRequests) {
+            row(important, "Notification settings", state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }) {
+                open(notificationIntent())
             }
+        }
+
+        val remaining = all.count { it !in importantPermissions }
+        val advanced = mutableListOf<PreferenceCategory>()
+        fun showMoreTitle() = if (showMore) "Show less" else "Show more ($remaining)"
+        val toggle = row(important, showMoreTitle(), "Other permissions and Android access") { }
+        // Update visibility directly, without replacing the list or moving scroll.
+        toggle.setOnPreferenceClickListener {
+            showMore = !showMore
+            advanced.forEach { it.isVisible = showMore }
+            toggle.title = showMoreTitle()
+            true
+        }
+
+        fun addRows(title: String, entries: List<PermissionRow>) {
+            val others = entries.filterNot { it.name in importantPermissions }
+            if (others.isEmpty()) return
+            val section = category(screen, "$title (${others.size})")
+            others.forEach { addPermissionRow(section, it) }
+            section.isVisible = showMore
+            advanced.add(section)
         }
         addRows("Phone permissions", runtime)
         addRows("Special permissions", managed)
@@ -200,13 +251,8 @@ class PermissionsFragment : PreferenceFragmentCompat() {
         addRows("Unavailable on this device", unavailable)
 
         val extras = category(screen, "Other Android access")
-        // On older Android versions notifications are controlled separately, even
-        // though POST_NOTIFICATIONS is not a supported runtime permission.
-        if (Build.VERSION.SDK_INT < 33 || "android.permission.POST_NOTIFICATIONS" !in hostRequests) {
-            row(extras, "Notification settings", state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }) {
-                open(notificationIntent())
-            }
-        }
+        extras.isVisible = showMore
+        advanced.add(extras)
         row(extras, "Battery optimization",
             (try {
                 if ((ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
