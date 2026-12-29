@@ -517,17 +517,11 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         if (permission.equals(android.Manifest.permission.READ_MEDIA_AUDIO)
                 || permission.equals(android.Manifest.permission.READ_MEDIA_VIDEO)
                 || permission.equals(android.Manifest.permission.READ_MEDIA_IMAGES)
-                || permission.equals("android.permission.READ_MEDIA_VISUAL")
-                || permission.equals("android.permission.READ_MEDIA_AURAL")
                 || permission.equals(android.Manifest.permission.ACCESS_MEDIA_LOCATION)) {
             return true;
         }
         
-        if (permission.equals("android.permission.READ_MEDIA_AUDIO_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_VIDEO_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_IMAGES_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
-                || permission.equals("android.permission.READ_MEDIA_AURAL_USER_SELECTED")) {
+        if (permission.equals("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) {
             return true;
         }
         return false;
