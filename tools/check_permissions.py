@@ -30,3 +30,9 @@ required = {"android.permission." + name for name in [
 ]}
 assert required <= set(all_names), required - set(all_names)
 print(f"PASS: {len(all_names)} source declarations, {len(set(all_names))} distinct names across modules")
+
+inventory = ET.parse(ROOT / "app/src/main/res/values/permission_inventory.xml").getroot()
+ui_names = [item.text for item in inventory.find("string-array").findall("item")]
+assert len(ui_names) == len(set(ui_names)), "Duplicate UI inventory entries"
+assert set(ui_names) == set(all_names), (set(all_names) - set(ui_names), set(ui_names) - set(all_names))
+print(f"PASS: all {len(ui_names)} distinct source permissions included in the UI inventory")

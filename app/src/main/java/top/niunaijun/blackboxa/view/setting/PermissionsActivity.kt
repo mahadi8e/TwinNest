@@ -14,16 +14,13 @@ import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
-import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
-import java.util.concurrent.Executors
 
 class PermissionsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,14 +35,10 @@ class PermissionsActivity : AppCompatActivity() {
     }
 }
 
-/** Reads Android's real HOST permission state. Virtual package flags are not grant evidence. */
+/** Lists all shared host permissions; Android remains the authority for grants. */
 @Suppress("DEPRECATION")
 class PermissionsFragment : PreferenceFragmentCompat() {
     private data class Access(val label: String, val status: String, val detail: String, val intent: Intent? = null)
-    private data class Guest(val space: Int, val packageName: String, val requests: List<String>)
-    private data class GuestSnapshot(val apps: List<Guest>, val incomplete: Boolean)
-    private val worker = Executors.newSingleThreadExecutor()
-    private var generation = 0
     private var hostRequests: Set<String> = emptySet()
     private var inventoryAvailable = false
     private val ctx: Context get() = requireContext()
@@ -59,16 +52,6 @@ class PermissionsFragment : PreferenceFragmentCompat() {
     override fun onResume() {
         super.onResume()
         rebuild()
-    }
-
-    override fun onPause() {
-        generation++
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        worker.shutdownNow()
-        super.onDestroy()
     }
 
     private fun details() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
@@ -149,118 +132,92 @@ class PermissionsFragment : PreferenceFragmentCompat() {
         if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName) else details()
 
-    private fun hostDescription(name: String, special: Map<String, Access>): String {
-        if (!inventoryAvailable) return "Host inventory unavailable"
-        if (name !in hostRequests) return "Not declared by host on this device"
-        special[name]?.let { return "Host: " + it.status }
-        if (name == "android.permission.POST_NOTIFICATIONS") {
-            return "Host notifications: " + state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
-        }
-        val info = permissionInfo(name) ?: return "Host declaration not recognized by Android"
-        if ((info.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE) == PermissionInfo.PROTECTION_DANGEROUS) {
-            return "Host runtime: " + state { granted(name) }
-        }
-        return "Host package check: " + state { granted(name) } + " (not a guest grant)"
-    }
+    private data class PermissionRow(val name: String, val label: String, val status: String, val intent: Intent? = null)
 
     private fun rebuild() {
-        val token = ++generation
         val screen = preferenceManager.createPreferenceScreen(ctx)
         preferenceScreen = screen
-        val overview = category(screen, "Manage access")
-        row(overview, "Android app permissions", getString(R.string.tn_permissions_notice)) { open(details()) }
         val declared = try {
             pm.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet()
         } catch (_: Exception) { null }
         inventoryAvailable = declared != null
         hostRequests = declared.orEmpty()
-        if (!inventoryAvailable) row(overview, "Inventory unavailable", "Could not read the installed host manifest; open Android settings to review permissions.")
+        // Keep source declarations visible even if Android has filtered a permission
+        // for this device. Include any additional merged dependency declarations too.
+        val all = (resources.getStringArray(R.array.tn_permission_inventory).toSet() + hostRequests).sorted()
+        val overview = category(screen, "All permissions (${all.size})")
+        row(overview, "Android app permissions", getString(R.string.tn_permissions_notice)) { open(details()) }
+        if (inventoryAvailable) {
+            row(overview, "Installed package", "${hostRequests.size} declared on this device • ${all.size} listed in total")
+        } else {
+            row(overview, "Inventory unavailable", "Source list is available, but Android permission state could not be read.")
+        }
 
         val special = specialAccess()
-        val runtime = category(screen, "Phone permissions")
-        val other = mutableListOf<Triple<String, String, String>>()
-        hostRequests.sorted().forEach { name ->
-            if (name in special || name == "android.permission.POST_NOTIFICATIONS") return@forEach
+        val runtime = mutableListOf<PermissionRow>()
+        val managed = mutableListOf<PermissionRow>()
+        val readOnly = mutableListOf<PermissionRow>()
+        val unavailable = mutableListOf<PermissionRow>()
+
+        all.forEach { name ->
             val info = permissionInfo(name)
             val label = permissionLabel(name, info)
+            val access = special[name]
             val protection = info?.protectionLevel?.and(PermissionInfo.PROTECTION_MASK_BASE)
-            val status = hostDescription(name, special)
-            if (protection == PermissionInfo.PROTECTION_DANGEROUS) {
-                row(runtime, label, "$status • Tap to manage in Android\n$name") { open(details()) }
-            } else {
-                val explanation = when (protection) {
-                    PermissionInfo.PROTECTION_NORMAL -> "$status • Install-time; no individual runtime switch"
-                    null -> "Not recognized on this device"
-                    else -> "$status • System-restricted or special; not a normal runtime switch"
+            when {
+                !inventoryAvailable -> unavailable.add(PermissionRow(name, label, "Installed state unavailable"))
+                name !in hostRequests -> unavailable.add(PermissionRow(name, label, "Not declared by installed package on this device"))
+                name == "android.permission.POST_NOTIFICATIONS" && Build.VERSION.SDK_INT < 33 ->
+                    unavailable.add(PermissionRow(name, "Post notifications", "Not a runtime permission on this Android version"))
+                access != null -> managed.add(PermissionRow(name, access.label, access.status + " • " + access.detail, access.intent))
+                info == null -> unavailable.add(PermissionRow(name, label, "Not recognized by this Android version"))
+                protection == PermissionInfo.PROTECTION_DANGEROUS -> {
+                    val status = if (name == "android.permission.POST_NOTIFICATIONS") {
+                        state { granted(name) } + " • Notifications " +
+                            state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+                    } else state { granted(name) }
+                    runtime.add(PermissionRow(name, label, "$status • Tap to manage in Android",
+                        if (name == "android.permission.POST_NOTIFICATIONS") notificationIntent() else details()))
                 }
-                other.add(Triple(label, explanation, name))
+                protection == PermissionInfo.PROTECTION_NORMAL ->
+                    readOnly.add(PermissionRow(name, label, state { granted(name) } + " • Install-time; no individual runtime switch"))
+                else -> readOnly.add(PermissionRow(name, label, state { granted(name) } +
+                    " • System-restricted or special; not a normal runtime switch"))
             }
         }
-        row(runtime, "Notifications", state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() } +
-            " • Tap to manage in Android") { open(notificationIntent()) }
 
-        val specialSection = category(screen, "Special access")
-        special.values.forEach { access ->
-            row(specialSection, access.label, access.status + " • " + access.detail) { access.intent?.let { open(it) } }
+        fun addRows(title: String, entries: List<PermissionRow>) {
+            if (entries.isEmpty()) return
+            val section = category(screen, "$title (${entries.size})")
+            entries.forEach { item ->
+                val action: (() -> Unit)? = item.intent?.let { intent -> { open(intent) } }
+                row(section, item.label, item.status + "\n" + item.name, action)
+            }
         }
-        row(specialSection, "Battery optimization",
+        addRows("Phone permissions", runtime)
+        addRows("Special permissions", managed)
+        addRows("Automatic or system-controlled", readOnly)
+        addRows("Unavailable on this device", unavailable)
+
+        val extras = category(screen, "Other Android access")
+        // On older Android versions notifications are controlled separately, even
+        // though POST_NOTIFICATIONS is not a supported runtime permission.
+        if (Build.VERSION.SDK_INT < 33 || "android.permission.POST_NOTIFICATIONS" !in hostRequests) {
+            row(extras, "Notification settings", state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }) {
+                open(notificationIntent())
+            }
+        }
+        row(extras, "Battery optimization",
             (try {
                 if ((ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
                     "Unrestricted" else "Optimized"
             } catch (_: Exception) { "Unavailable" }) + " • Optional; may increase battery use.") {
             open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
-        row(specialSection, "VPN authorization",
+        row(extras, "VPN authorization",
             (try { if (VpnService.prepare(ctx) == null) "Authorized (not connection status)" else "Not authorized" }
             catch (_: Exception) { "Unavailable" }) + " • Manage in Android VPN settings.") {
             open(Intent(Settings.ACTION_VPN_SETTINGS))
         }
-
-        val clones = category(screen, "Clone requests by Space")
-        val loading = row(clones, "Checking clones…", "Reading the virtual package manifests; no permissions are requested.")
-        // Binder package enumeration stays off the UI thread. Never use virtual grant flags
-        // to report actual access, since the engine does not maintain reliable guest grants.
-        val ui = activity ?: return
-        worker.execute {
-            val result = try {
-                val core = BlackBoxCore.get()
-                var incomplete = false
-                val apps = core.users.flatMap { user ->
-                    try {
-                        core.getInstalledPackages(PackageManager.GET_PERMISSIONS, user.id).map { app ->
-                            Guest(user.id, app.packageName, app.requestedPermissions.orEmpty().distinct().sorted())
-                        }
-                    } catch (_: Exception) { incomplete = true; emptyList<Guest>() }
-                }
-                GuestSnapshot(apps, incomplete)
-            } catch (_: Exception) { GuestSnapshot(emptyList(), true) }
-            ui.runOnUiThread {
-                if (!isAdded || !isResumed || generation != token) return@runOnUiThread
-                clones.removePreference(loading)
-                if (result.incomplete) row(clones, "Some clone data unavailable", "The engine could not return every Space; retry by reopening this page.")
-                if (result.apps.isEmpty() && !result.incomplete) row(clones, "No clone requests found", "Install an app into a Space to review its manifest.")
-                result.apps.sortedWith(compareBy<Guest> { it.space }.thenBy { it.packageName }).forEach { guest ->
-                    val missing = guest.requests.count { inventoryAvailable && it !in hostRequests }
-                    val description = if (inventoryAvailable) "$missing not declared by host" else "Host inventory unavailable"
-                    row(clones, guest.packageName, "Space ID ${guest.space} • ${guest.requests.size} declared requests • $description") {
-                        showGuest(guest, special)
-                    }
-                }
-            }
-        }
-
-        val automatic = category(screen, "Other declared permissions (read-only)")
-        other.forEach { (label, description, name) -> row(automatic, label, "$description\n$name") }
-    }
-
-    private fun showGuest(guest: Guest, special: Map<String, Access>) {
-        val message = if (guest.requests.isEmpty()) "No permissions returned by the virtual package manifest."
-        else guest.requests.joinToString("\n\n") { name -> name + "\n" + hostDescription(name, special) }
-        AlertDialog.Builder(ctx)
-            .setTitle(guest.packageName)
-            .setMessage("Space ID ${guest.space}. The following are declared requests, not verified guest grants. Android controls the shared host access; independent per-clone revocation is not supported.\n\n$message")
-            .setPositiveButton("Manage host access") { _, _ -> open(details()) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 }
