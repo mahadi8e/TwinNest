@@ -122,7 +122,8 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
             initFab()
             initChrome()
 
-            checkStoragePermission()
+            // Storage access is optional and can be managed in Settings > Permissions.
+            // Do not re-prompt on every launch after the user revokes it.
 
             // TwinSpace, 2026-11-27: only ask for VPN permission when the
             // user actually uses the VPN (left it on). Previously this

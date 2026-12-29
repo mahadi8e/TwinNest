@@ -4,6 +4,10 @@
 
 
 
+    <PreferenceCategory app:title="@string/tn_permissions_category">
+        <Preference android:key="permissions_center" android:title="@string/tn_permissions" android:summary="@string/tn_permissions_summary" />
+    </PreferenceCategory>
+
     <PreferenceCategory app:title="@string/other">
 
         <Preference

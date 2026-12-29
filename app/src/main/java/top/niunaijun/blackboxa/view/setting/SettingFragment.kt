@@ -113,6 +113,11 @@ class SettingFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
+        findPreference<Preference>("permissions_center")?.setOnPreferenceClickListener {
+            startActivity(android.content.Intent(requireContext(), PermissionsActivity::class.java))
+            true
+        }
+
         initGms()
 
         initVpnConfig()

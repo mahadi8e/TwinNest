@@ -141,5 +141,10 @@
     <string name="tn_no_spaces">No Spaces yet. Tap New Space to add your first app.</string>
     <string name="tn_no_results">No matching Spaces or apps</string>
     <string name="tn_add_app">+ Add App</string>
+    <string name="tn_permissions">Permissions</string>
+    <string name="tn_permissions_category">Privacy &amp; access</string>
+    <string name="tn_permissions_summary">Manage phone permissions and review clone requests</string>
+    <string name="tn_permissions_notice">Phone access is shared by the host. Clone requests do not prove access. Change permissions in Android settings; some features can stop working when access is removed.</string>
+    <string name="tn_permissions_back">Back</string>
 </resources>
 
