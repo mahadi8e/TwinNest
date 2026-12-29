@@ -131,7 +131,6 @@
     <string name="clear_log_done">Log cleared</string>
     <string name="clear_log_failed">Could not clear the log</string>
     <string name="tn_app_name" translatable="false">TwinNest</string>
-    <string name="tn_subtitle">App Cloner</string>
     <string name="tn_home">Home</string>
     <string name="tn_spaces">Spaces</string>
     <string name="tn_settings">Settings</string>

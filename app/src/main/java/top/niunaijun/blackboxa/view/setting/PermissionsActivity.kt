@@ -75,7 +75,10 @@ class PermissionsFragment : PreferenceFragmentCompat() {
     }
 
     private fun category(screen: PreferenceScreen, title: String): PreferenceCategory {
-        val category = PreferenceCategory(ctx).apply { this.title = title }
+        val category = PreferenceCategory(ctx).apply {
+            this.title = title
+            isIconSpaceReserved = false
+        }
         screen.addPreference(category)
         return category
     }
@@ -86,6 +89,7 @@ class PermissionsFragment : PreferenceFragmentCompat() {
             summary = description
             isSelectable = action != null
             isPersistent = false
+            isIconSpaceReserved = false
             if (action != null) setOnPreferenceClickListener { action(); true }
         }
         category.addPreference(item)

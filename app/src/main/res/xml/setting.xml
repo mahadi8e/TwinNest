@@ -4,48 +4,48 @@
 
 
 
-    <PreferenceCategory app:title="@string/tn_permissions_category">
-        <Preference android:key="permissions_center" android:title="@string/tn_permissions" android:summary="@string/tn_permissions_summary" />
+    <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_permissions_category">
+        <Preference app:iconSpaceReserved="false" android:key="permissions_center" android:title="@string/tn_permissions" android:summary="@string/tn_permissions_summary" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:title="@string/other">
+    <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/other">
 
-        <Preference
+        <Preference app:iconSpaceReserved="false"
                 android:key="gms_manager"
                 android:title="@string/gms_manager"
                 android:summary="@string/jump_gms"/>
 
 
 
-        <SwitchPreferenceCompat
+        <SwitchPreferenceCompat app:iconSpaceReserved="false"
                 app:key="root_hide"
                 app:title="@string/hide_root" />
 
-        <SwitchPreferenceCompat
+        <SwitchPreferenceCompat app:iconSpaceReserved="false"
                 app:key="daemon_enable"
                 app:title="@string/daemon_enable" />
 
-        <SwitchPreferenceCompat
+        <SwitchPreferenceCompat app:iconSpaceReserved="false"
                 app:key="use_vpn_network"
                 app:title="@string/use_vpn_network"
                 app:summary="@string/use_vpn_network_summary" />
 
-        <Preference
+        <Preference app:iconSpaceReserved="false"
                 android:key="vpn_status"
                 android:title="@string/vpn_status"
                 android:summary="@string/vpn_status_off" />
 
-        <Preference
+        <Preference app:iconSpaceReserved="false"
                 android:key="vpn_config"
                 android:title="@string/vpn_config"
                 android:summary="@string/vpn_config_summary" />
 
-        <Preference
+        <Preference app:iconSpaceReserved="false"
                 android:key="fake_location"
                 android:title="@string/fake_location_setting"
                 android:summary="@string/fake_location_summary" />
 
-        <SwitchPreferenceCompat
+        <SwitchPreferenceCompat app:iconSpaceReserved="false"
                 app:key="disable_flag_secure"
                 app:title="@string/disable_flag_secure"
                 app:summary="@string/disable_flag_secure_summary" />
@@ -53,7 +53,7 @@
         <!-- TwinSpace, 2026-11-28: debug-only. SettingFragment hides
              this when BuildConfig.DEBUG is false, so the release APK
              never shows it. -->
-        <Preference
+        <Preference app:iconSpaceReserved="false"
                 android:key="export_log"
                 android:title="@string/export_log"
                 android:summary="@string/export_log_summary" />
@@ -63,7 +63,7 @@
              holds hours of old crashes) and a big file is hard to
              upload. Tapping it wipes the log buffer and deletes the
              previously exported files, so the next export is small. -->
-        <Preference
+        <Preference app:iconSpaceReserved="false"
                 android:key="clear_log"
                 android:title="@string/clear_log"
                 android:summary="@string/clear_log_summary" />
