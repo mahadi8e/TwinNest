@@ -279,7 +279,7 @@ class SpacesAdapter(
             grid.setHasFixedSize(true)
             grid.setItemViewCacheSize(4)
             // A2: use the upstream-proven .bind(grid), as in AppsFragment,
-            // FakeManagerActivity, GmsManagerActivity and ListActivity,
+            // FakeManagerActivity and ListActivity,
             // instead of assigning the adapter directly. bind() does the
             // adapter's internal RecyclerView wiring; a direct assignment
             // compiles but leaves that wiring unconfirmed.

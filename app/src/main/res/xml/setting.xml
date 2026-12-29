@@ -10,13 +10,6 @@
 
     <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/other">
 
-        <Preference app:iconSpaceReserved="false"
-                android:key="gms_manager"
-                android:title="@string/gms_manager"
-                android:summary="@string/jump_gms"/>
-
-
-
         <SwitchPreferenceCompat app:iconSpaceReserved="false"
                 app:key="root_hide"
                 app:title="@string/hide_root" />

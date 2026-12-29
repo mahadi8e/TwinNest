@@ -12,13 +12,11 @@ import androidx.preference.SwitchPreferenceCompat
 import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.input.input
 import com.afollestad.materialdialogs.list.listItemsSingleChoice
-import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.location.TwinSpaceLocation
 import top.niunaijun.blackboxa.util.LogExporter
 import top.niunaijun.blackboxa.util.toast
-import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
 import top.niunaijun.blackboxa.vpn.TwinSpaceVpn
 
 class SettingFragment : PreferenceFragmentCompat() {
@@ -118,7 +116,6 @@ class SettingFragment : PreferenceFragmentCompat() {
             true
         }
 
-        initGms()
 
         initVpnConfig()
 
@@ -160,20 +157,6 @@ class SettingFragment : PreferenceFragmentCompat() {
 
     }
 
-    private fun initGms() {
-        val gmsManagerPreference: Preference = (findPreference("gms_manager")!!)
-
-        if (BlackBoxCore.get().isSupportGms) {
-
-            gmsManagerPreference.setOnPreferenceClickListener {
-                GmsManagerActivity.start(requireContext())
-                true
-            }
-        } else {
-            gmsManagerPreference.summary = getString(R.string.no_gms)
-            gmsManagerPreference.isEnabled = false
-        }
-    }
 
     /**
      * USA VPN config: the user's own WireGuard .conf (free Proton VPN, USA
