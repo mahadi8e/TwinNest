@@ -394,10 +394,23 @@ public class IPackageManagerProxy extends BinderInvocationStub {
     public static class CheckPermission extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            SharedPermissionIdentity.mapGuestPackage(args, 0);
             SharedPermissionIdentity.mapGuestPackage(args, 1);
             return method.invoke(who, args);
         }
     }
+
+    @ProxyMethod("checkUidPermission")
+    public static class CheckUidPermission extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            SharedPermissionIdentity.mapPermissionUid(args);
+            return method.invoke(who, args);
+        }
+    }
+
+    @ProxyMethod("getPermissionFlags")
+    public static class GetPermissionFlags extends CheckPermission {}
 
     @ProxyMethod("checkSelfPermission")
     public static class CheckSelfPermission extends CheckPermission {}
