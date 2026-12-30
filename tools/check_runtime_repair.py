@@ -16,6 +16,7 @@ with tempfile.TemporaryDirectory() as folder:
     source.write_text("""
 import java.util.*;
 import top.niunaijun.blackbox.utils.compat.BindFlagCompat;
+import top.niunaijun.blackbox.utils.compat.ActivityStartReflection;
 import top.niunaijun.blackbox.utils.compat.ClientTransactionCompat;
 public class RuntimeCompatTest {
     static int checks = 0;
@@ -36,7 +37,16 @@ public class RuntimeCompatTest {
     static class ItemBase { private Object mActivityToken = "item"; }
     static class Item extends ItemBase {}
     static class GetterItem { public Object getActivityToken() { return "getter"; } }
-    public static void main(String[] ignored) {
+    static class BaseInstrumentation {
+        int calls;
+        protected String execStartActivity(String arg) {
+            calls++;
+            if ("denied".equals(arg)) throw new SecurityException("denied");
+            return arg;
+        }
+    }
+    static class ChildInstrumentation extends BaseInstrumentation {}
+    public static void main(String[] ignored) throws Throwable {
         int external = 0x80000000;
         Object old = BindFlagCompat.clearExternalService(external | 5, external);
         check(old instanceof Integer && ((Integer) old) == 5);
@@ -56,13 +66,27 @@ public class RuntimeCompatTest {
         check(ClientTransactionCompat.token(new Modern(), new GetterItem()).equals("getter"));
         check(ClientTransactionCompat.token(new Modern(), new Object()) == null);
         check(ClientTransactionCompat.read(new Object(), null, "absent") == null);
-        System.out.println("PASS: " + checks + " JVM bind-flag and transaction compatibility checks");
+        ChildInstrumentation instrument = new ChildInstrumentation();
+        check("ok".equals(ActivityStartReflection.invoke(instrument, new Class<?>[]{String.class}, new Object[]{"ok"})));
+        check(instrument.calls == 1);
+        try {
+            ActivityStartReflection.invoke(instrument, new Class<?>[]{String.class}, new Object[]{"denied"});
+            throw new AssertionError("expected denial");
+        } catch (SecurityException e) { check("denied".equals(e.getMessage())); }
+        check(instrument.calls == 2);
+        try {
+            ActivityStartReflection.invoke(instrument, new Class<?>[]{int.class}, new Object[]{1});
+            throw new AssertionError("expected absent method");
+        } catch (NoSuchMethodException e) { checks++; }
+        check(instrument.calls == 2);
+        System.out.println("PASS: " + checks + " JVM runtime compatibility checks");
     }
 }
 """)
     subprocess.run(javac + ["-d", folder, str(source),
         str(base / "utils/compat/BindFlagCompat.java"),
-        str(base / "utils/compat/ClientTransactionCompat.java")], check=True)
+        str(base / "utils/compat/ClientTransactionCompat.java"),
+        str(base / "utils/compat/ActivityStartReflection.java")], check=True)
     subprocess.run([java, "-cp", folder, "RuntimeCompatTest"], check=True)
 
 svc = read("fake/service/IActivityManagerProxy.java")
@@ -105,6 +129,15 @@ checks = [
     "size() > 64" in trace,
     "TS_PERM:I" in export and "permission diagnostics (Android decisions)" in export,
     "MAX_CRASH_LINES = 400" in export,
+    "RECENT_LOG_MS = 30L * 60 * 1000" in export and "appStartWallMs" not in export,
+    export.count("isRecent(line)") == 3,
+    "PermissionTrace.stage(intent" in read("fake/delegate/BaseInstrumentationDelegate.java"),
+    "ActivityStartReflection.invoke" in read("fake/delegate/BaseInstrumentationDelegate.java"),
+    "previous.uncaughtException(thread, throwable)" in read("utils/CrashMonitor.java"),
+    "boolean recovered = attemptCrashRecovery(crashInfo)" not in read("utils/CrashMonitor.java"),
+    "StackTraceFilter.install();" not in read("BlackBoxCore.java"),
+    "installSignalHandlers();" not in read("utils/NativeCrashPrevention.java"),
+    read("fake/hook/ClassInvocationStub.java").count("catch (java.lang.reflect.InvocationTargetException e)") == 2,
     "XiaomiSecurityBypass" not in read("fake/service/IPackageManagerProxy.java"),
     "returning safe default" not in svc,
     "twinnestModernPermissionTrial" in (root / "build.gradle").read_text(),

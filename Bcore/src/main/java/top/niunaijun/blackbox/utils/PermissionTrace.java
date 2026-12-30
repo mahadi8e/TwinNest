@@ -48,18 +48,28 @@ public final class PermissionTrace {
         } catch (RuntimeException ignored) {}
     }
 
-    public static void query(String method, Object[] args, Object result) {
-        String packageName = guest();
-        if (args == null || packageName == null || packageName.equals(BlackBoxCore.getHostPkg())
-                || !(result instanceof Number || result instanceof Boolean)) return;
-        for (Object value : args) {
-            if (!isPermission(value)) continue;
-            String key = packageName + ":" + method + ":" + value;
-            synchronized (last) {
-                if (result.equals(last.put(key, result))) return;
+    public static void stage(Intent intent, String stage) {
+        try {
+            if (intent != null && "android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())) {
+                Log.i(TAG, stage + " guest=" + guest());
             }
-            Log.i(TAG, "check " + key + " result=" + result);
-            return;
-        }
+        } catch (RuntimeException ignored) {}
+    }
+
+    public static void query(String method, Object[] args, Object result) {
+        try {
+            String packageName = guest();
+            if (args == null || packageName == null || packageName.equals(BlackBoxCore.getHostPkg())
+                    || !(result instanceof Number || result instanceof Boolean)) return;
+            for (Object value : args) {
+                if (!isPermission(value)) continue;
+                String key = packageName + ":" + method + ":" + value;
+                synchronized (last) {
+                    if (result.equals(last.put(key, result))) return;
+                }
+                Log.i(TAG, "check " + key + " result=" + result);
+                return;
+            }
+        } catch (RuntimeException ignored) {}
     }
 }

@@ -122,12 +122,17 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
             }
         }
 
-        Object result = methodHook.beforeHook(mBase, method, args);
-        if (result != null) {
-            return result;
+        try {
+            Object result = methodHook.beforeHook(mBase, method, args);
+            if (result != null) {
+                return result;
+            }
+            result = methodHook.hook(mBase, method, args);
+            return methodHook.afterHook(result);
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            // Match the unhooked path: preserve the actual framework exception,
+            // rather than triggering an UndeclaredThrowableException wrapper.
+            throw e.getCause() != null ? e.getCause() : e;
         }
-        result = methodHook.hook(mBase, method, args);
-        result = methodHook.afterHook(result);
-        return result;
     }
 }

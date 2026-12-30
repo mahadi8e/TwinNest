@@ -43,7 +43,13 @@ public class ActivityManagerCommonProxy {
             // The permission controller belongs to Android, never to a Space.
             // Preserve its real result token and requested permissions.
             if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())) {
-                PermissionTrace.request(intent, StartActivityCompat.getResultTo(args), StartActivityCompat.getRequestCode(args));
+                // OEM overloads can differ; diagnostic extraction must not prevent
+                // Android from receiving the original permission request.
+                try {
+                    PermissionTrace.request(intent, StartActivityCompat.getResultTo(args), StartActivityCompat.getRequestCode(args));
+                } catch (RuntimeException diagnosticFailure) {
+                    PermissionTrace.stage(intent, "controller argument layout unavailable");
+                }
                 try {
                     Object result = method.invoke(who, args);
                     android.util.Log.i(PermissionTrace.TAG, "controller launch result=" + result);
@@ -169,7 +175,8 @@ public class ActivityManagerCommonProxy {
             } else {
                 index = 2;
             }
-            if (args[index] instanceof Intent) {
+            if (args == null) return null;
+            if (index < args.length && args[index] instanceof Intent) {
                 return (Intent) args[index];
             }
             for (Object arg : args) {
