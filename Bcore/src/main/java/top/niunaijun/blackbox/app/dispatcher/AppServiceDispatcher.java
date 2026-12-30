@@ -4,6 +4,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
 
@@ -13,6 +14,7 @@ import java.util.Map;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.entity.ServiceRecord;
+import top.niunaijun.blackbox.fake.service.PermissionEnforcerFix;
 import top.niunaijun.blackbox.entity.UnbindRecord;
 import top.niunaijun.blackbox.proxy.record.ProxyServiceRecord;
 
@@ -50,6 +52,23 @@ public class AppServiceDispatcher {
         }
 
         intent.setExtrasClassLoader(service.getClassLoader());
+
+        // TwinSpace, 2026-12-29 (bundled diagnostic build): 4.0.7
+        // removed the authenticator permission overrides after
+        // emulator testing, but on Md's realme (Android 16, GMS
+        // 26.48.32) the device logs proved the PermissionEnforcer
+        // patch is required or addAccount dies silently with an
+        // ACCOUNT_MANAGER SecurityException and no callback.
+        // Re-wire it for Google Play services binds only, before
+        // service.onBind creates the authenticator Stub, and log
+        // the Binder caller GMS sees.
+        if ("com.google.android.gms".equals(serviceInfo.packageName)) {
+            android.util.Log.d("TS_ACCT", "DIAG onBind gms service=" + serviceInfo.name
+                    + " callingUid=" + Binder.getCallingUid()
+                    + " callingPid=" + Binder.getCallingPid());
+            PermissionEnforcerFix.patchContextEnforcer(service, "service");
+            PermissionEnforcerFix.patchSystemEnforcer();
+        }
 
         ServiceRecord record = findRecord(intent);
         record.incrementAndGetBindCount(intent);

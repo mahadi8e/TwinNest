@@ -145,7 +145,7 @@ object LogExporter {
                 .append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
                 .append("\nTwinSpace ").append(BuildConfig.VERSION_NAME)
                 .append(" (").append(BuildConfig.VERSION_CODE).append(")")
-                .append("\nTags: *:W, TS_BOOT:D, TS_ACCT:D (all tags W+, TS_BOOT/TS_ACCT at D); only lines newer than app start; [process] appended when known\n")
+                .append("\nTags: *:W, TS_BOOT:D, TS_ACCT:D (all tags W+, TS_BOOT/TS_ACCT at D; PartnerConfigHelper/HCallbackStub silenced as known noise); only lines newer than app start; [process] appended when known\n")
             if (lines.isEmpty()) {
                 header.append("No log lines were captured — ")
                     .append("the log buffer may have been cleared, or the app ")
@@ -280,7 +280,7 @@ object LogExporter {
             // -b main so the crash buffer isn't dumped here too.
             // -d dumps and exits.
             val proc = Runtime.getRuntime().exec(
-                arrayOf("logcat", "-d", "-b", "main", "-v", "time", "*:W", "TS_BOOT:D", "TS_ACCT:D")
+                arrayOf("logcat", "-d", "-b", "main", "-v", "time", "*:W", "TS_BOOT:D", "TS_ACCT:D", "PartnerConfigHelper:S", "HCallbackStub:S")
             )
             proc.inputStream.bufferedReader().useLines { seq ->
                 seq.forEach { line ->

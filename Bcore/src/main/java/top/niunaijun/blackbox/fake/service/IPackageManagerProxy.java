@@ -340,6 +340,14 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             }
             String[] packagesForUid = BlackBoxCore.getBPackageManager().getPackagesForUid(uid);
             Slog.d(TAG, args[0] + " , " + BActivityThread.getAppProcessName() + " GetPackagesForUid: " + Arrays.toString(packagesForUid));
+            // TwinSpace, 2026-12-29 (bundled diagnostic build):
+            // TS_ACCT copy so the exported log shows what a GMS /
+            // Play Store guest gets for a UID lookup.
+            if (DiagLog.shouldLogPm()) {
+                Log.d("TS_ACCT", "DIAG getPackagesForUid uid=" + uid + " -> "
+                        + Arrays.toString(packagesForUid)
+                        + " proc=" + BActivityThread.getAppProcessName());
+            }
             return packagesForUid;
         }
     }
@@ -718,6 +726,43 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 }
                 throw e;
             }
+        }
+    }
+    // TwinSpace, 2026-12-29 (bundled diagnostic build): log-only.
+    // If GMS verifies the launcher by signature or resolves a UID
+    // to a package name, the arguments show what it is checking.
+    // Forwarded unchanged.
+    @ProxyMethod("checkSignatures")
+    public static class DiagCheckSignatures extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            try {
+                if (DiagLog.shouldLogPm()) {
+                    Log.d("TS_ACCT", "DIAG checkSignatures args=" + Arrays.toString(args)
+                            + " result=" + result
+                            + " proc=" + BActivityThread.getAppProcessName());
+                }
+            } catch (Throwable ignored) {
+            }
+            return result;
+        }
+    }
+
+    @ProxyMethod("getNameForUid")
+    public static class DiagGetNameForUid extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            try {
+                if (DiagLog.shouldLogPm()) {
+                    Log.d("TS_ACCT", "DIAG getNameForUid args=" + Arrays.toString(args)
+                            + " result=" + result
+                            + " proc=" + BActivityThread.getAppProcessName());
+                }
+            } catch (Throwable ignored) {
+            }
+            return result;
         }
     }
 }

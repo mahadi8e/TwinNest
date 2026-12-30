@@ -80,6 +80,7 @@ import top.niunaijun.blackbox.fake.service.IWifiManagerProxy;
 import top.niunaijun.blackbox.fake.service.IWifiScannerProxy;
 import top.niunaijun.blackbox.fake.service.IWindowManagerProxy;
 import top.niunaijun.blackbox.fake.service.context.ContentServiceStub;
+import top.niunaijun.blackbox.fake.service.PermissionEnforcerFix;
 import top.niunaijun.blackbox.fake.service.context.RestrictionsManagerStub;
 import top.niunaijun.blackbox.fake.service.libcore.OsStub;
 import top.niunaijun.blackbox.utils.Slog;
@@ -220,6 +221,14 @@ public class HookManager {
             }
         }
         injectAll();
+        // TwinSpace, 2026-12-29 (bundled diagnostic build): guest
+        // processes only -- patch the app context's
+        // PermissionEnforcer so ACCOUNT_MANAGER enforcement can
+        // pass inside a Space (see AppServiceDispatcher). Removed
+        // in 4.0.7 after emulator testing; device logs require it.
+        if (BlackBoxCore.get().isBlackProcess()) {
+            PermissionEnforcerFix.install(BlackBoxCore.getContext());
+        }
     }
 
     public void checkEnv(Class<?> clazz) {

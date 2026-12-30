@@ -788,4 +788,27 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             return 0;
         }
     }
+
+    // TwinSpace, 2026-12-29 (bundled diagnostic build): log-only.
+    // If GMS reads the launcher from task info, the root/top
+    // activity package it sees shows up here. Forwarded unchanged.
+    @ProxyMethod("getRunningTasks")
+    public static class DiagGetRunningTasks extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            DiagLog.taskResult("IActivityManager.getRunningTasks", result);
+            return result;
+        }
+    }
+
+    @ProxyMethod("getAppTasks")
+    public static class DiagGetAppTasks extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            DiagLog.taskResult("IActivityManager.getAppTasks", result);
+            return result;
+        }
+    }
 }

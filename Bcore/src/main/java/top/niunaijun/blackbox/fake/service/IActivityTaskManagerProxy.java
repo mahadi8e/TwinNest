@@ -51,4 +51,47 @@ public class IActivityTaskManagerProxy extends BinderInvocationStub {
             return method.invoke(who, args);
         }
     }
+
+    // TwinSpace, 2026-12-29 (bundled diagnostic build): log-only
+    // task-info queries, same reason as in IActivityManagerProxy.
+    // Names that do not exist on this interface never fire.
+    @ProxyMethod("getTaskInfo")
+    public static class DiagGetTaskInfo extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            DiagLog.taskResult("IActivityTaskManager.getTaskInfo", result);
+            return result;
+        }
+    }
+
+    @ProxyMethod("getAllRootTaskInfos")
+    public static class DiagGetAllRootTaskInfos extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            DiagLog.taskResult("IActivityTaskManager.getAllRootTaskInfos", result);
+            return result;
+        }
+    }
+
+    @ProxyMethod("getAppTasks")
+    public static class DiagGetAppTasks extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            DiagLog.taskResult("IActivityTaskManager.getAppTasks", result);
+            return result;
+        }
+    }
+
+    @ProxyMethod("getRunningTasks")
+    public static class DiagGetRunningTasks extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Object result = method.invoke(who, args);
+            DiagLog.taskResult("IActivityTaskManager.getRunningTasks", result);
+            return result;
+        }
+    }
 }
