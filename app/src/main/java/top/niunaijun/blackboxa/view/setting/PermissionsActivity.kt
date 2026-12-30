@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.net.Uri
-import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -35,12 +34,11 @@ class PermissionsActivity : BaseActivity() {
     }
 }
 
-/** Lists all shared host permissions; Android remains the authority for grants. */
+/** Only user-manageable shared host access; Android is the authority for grants. */
 @Suppress("DEPRECATION")
 class PermissionsFragment : PreferenceFragmentCompat() {
-    private data class Access(val label: String, val status: String, val detail: String, val intent: Intent? = null)
+    private data class Access(val label: String, val status: String, val detail: String, val intent: Intent)
     private var hostRequests: Set<String> = emptySet()
-    private var inventoryAvailable = false
     private var showMore = false
     private val ctx: Context get() = requireContext()
     private val pm: PackageManager get() = ctx.packageManager
@@ -111,7 +109,9 @@ class PermissionsFragment : PreferenceFragmentCompat() {
     private fun specialAccess(): Map<String, Access> {
         val items = linkedMapOf<String, Access>()
         fun add(name: String, label: String, detail: String, intent: Intent, check: () -> Boolean) {
-            if (name in hostRequests) items[name] = Access(label, state(check), detail, intent)
+            if (name !in hostRequests || !canOpen(intent)) return
+            val status = state(check)
+            if (status != "Unavailable") items[name] = Access(label, status, detail, intent)
         }
         if (Build.VERSION.SDK_INT >= 30) {
             add("android.permission.MANAGE_EXTERNAL_STORAGE", "All files access",
@@ -139,25 +139,28 @@ class PermissionsFragment : PreferenceFragmentCompat() {
         return items
     }
 
+    private fun canOpen(intent: Intent): Boolean =
+        try { intent.resolveActivity(pm) != null } catch (_: Exception) { false }
+
     private fun notificationIntent(): Intent =
         if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName) else details()
 
     private data class PermissionRow(val name: String, val label: String, val status: String, val intent: Intent? = null)
 
-    // Display order only: these are common host capabilities, not a demand to
-    // grant every item. Storage access and notifications depend on the feature/OS.
+    // Only real permission controls are eligible for the priority section.
     private val importantPermissions = linkedMapOf(
-        "android.permission.INTERNET" to "Internet",
-        "android.permission.ACCESS_NETWORK_STATE" to "Network status",
-        "android.permission.QUERY_ALL_PACKAGES" to "Installed apps visibility",
-        "android.permission.FOREGROUND_SERVICE" to "Foreground service",
-        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" to "Foreground service (special use)",
-        "android.permission.POST_NOTIFICATIONS" to "Notifications",
-        "android.permission.READ_EXTERNAL_STORAGE" to "Read files (legacy)",
+        "android.permission.READ_MEDIA_IMAGES" to "Photos",
+        "android.permission.READ_MEDIA_VIDEO" to "Videos",
+        "android.permission.READ_MEDIA_AUDIO" to "Music and audio",
+        "android.permission.READ_EXTERNAL_STORAGE" to "Files and media (legacy)",
         "android.permission.WRITE_EXTERNAL_STORAGE" to "Write files (legacy)",
-        "android.permission.MANAGE_EXTERNAL_STORAGE" to "All files access (optional)",
-        "android.permission.WAKE_LOCK" to "Wake lock"
+        "android.permission.MANAGE_EXTERNAL_STORAGE" to "All files access",
+        "android.permission.CAMERA" to "Camera",
+        "android.permission.RECORD_AUDIO" to "Microphone",
+        "android.permission.ACCESS_FINE_LOCATION" to "Location",
+        "android.permission.ACCESS_COARSE_LOCATION" to "Location",
+        "android.permission.POST_NOTIFICATIONS" to "Notifications"
     )
 
     private fun rebuild() {
@@ -166,74 +169,89 @@ class PermissionsFragment : PreferenceFragmentCompat() {
         val declared = try {
             pm.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet()
         } catch (_: Exception) { null }
-        inventoryAvailable = declared != null
         hostRequests = declared.orEmpty()
-        // Keep source declarations visible even if Android has filtered a permission
-        // for this device. Include any additional merged dependency declarations too.
-        val all = (resources.getStringArray(R.array.tn_permission_inventory).toSet() + hostRequests).sorted()
-        val overview = category(screen, "All permissions (${all.size})")
-        row(overview, "Android app permissions", getString(R.string.tn_permissions_notice)) { open(details()) }
-        if (inventoryAvailable) {
-            row(overview, "Installed package", "${hostRequests.size} declared on this device • ${all.size} listed in total")
-        } else {
-            row(overview, "Inventory unavailable", "Source list is available, but Android permission state could not be read.")
+        if (declared == null) {
+            val section = category(screen, "Permissions")
+            row(section, "Android app permissions", "Unable to read permissions. Open Android settings.") { open(details()) }
+            return
         }
 
         val special = specialAccess()
         val runtime = mutableListOf<PermissionRow>()
         val managed = mutableListOf<PermissionRow>()
-        val readOnly = mutableListOf<PermissionRow>()
-        val unavailable = mutableListOf<PermissionRow>()
-
-        all.forEach { name ->
-            val info = permissionInfo(name)
-            val label = permissionLabel(name, info)
+        // The installed package is authoritative. Source-only, normal, signature
+        // and unavailable permissions are intentionally not shown in this UI.
+        hostRequests.sorted().forEach { name ->
             val access = special[name]
-            val protection = info?.protectionLevel?.and(PermissionInfo.PROTECTION_MASK_BASE)
-            when {
-                !inventoryAvailable -> unavailable.add(PermissionRow(name, label, "Installed state unavailable"))
-                name !in hostRequests -> unavailable.add(PermissionRow(name, label, "Not declared by installed package on this device"))
-                name == "android.permission.POST_NOTIFICATIONS" && Build.VERSION.SDK_INT < 33 ->
-                    unavailable.add(PermissionRow(name, "Post notifications", "Not a runtime permission on this Android version"))
-                access != null -> managed.add(PermissionRow(name, access.label, access.status + " • " + access.detail, access.intent))
-                info == null -> unavailable.add(PermissionRow(name, label, "Not recognized by this Android version"))
-                protection == PermissionInfo.PROTECTION_DANGEROUS -> {
-                    val status = if (name == "android.permission.POST_NOTIFICATIONS") {
-                        state { granted(name) } + " • Notifications " +
-                            state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
-                    } else state { granted(name) }
-                    runtime.add(PermissionRow(name, label, "$status • Tap to manage in Android",
-                        if (name == "android.permission.POST_NOTIFICATIONS") notificationIntent() else details()))
-                }
-                protection == PermissionInfo.PROTECTION_NORMAL ->
-                    readOnly.add(PermissionRow(name, label, state { granted(name) } + " • Install-time; no individual runtime switch"))
-                else -> readOnly.add(PermissionRow(name, label, state { granted(name) } +
-                    " • System-restricted or special; not a normal runtime switch"))
+            if (access != null) {
+                managed.add(PermissionRow(name, access.label, access.status + " • " + access.detail, access.intent))
+                return@forEach
             }
+            val info = permissionInfo(name) ?: return@forEach
+            val protection = info.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE
+            if (!name.startsWith("android.permission.") || protection != PermissionInfo.PROTECTION_DANGEROUS) return@forEach
+            if (name == "android.permission.POST_NOTIFICATIONS") return@forEach // managed below on every API
+            if (name == "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") return@forEach // part of Photos and Videos
+            if (name == "android.permission.ACCESS_COARSE_LOCATION" &&
+                "android.permission.ACCESS_FINE_LOCATION" in hostRequests) return@forEach
+            if (name == "android.permission.WRITE_EXTERNAL_STORAGE" &&
+                "android.permission.READ_EXTERNAL_STORAGE" in hostRequests) return@forEach
+            if (name == "android.permission.READ_EXTERNAL_STORAGE" &&
+                Build.VERSION.SDK_INT >= 33 && ctx.applicationInfo.targetSdkVersion >= 33) return@forEach
+            if (name == "android.permission.WRITE_EXTERNAL_STORAGE" &&
+                Build.VERSION.SDK_INT >= 30 && ctx.applicationInfo.targetSdkVersion >= 30) return@forEach
+            if (!canOpen(details())) return@forEach
+            val status = state {
+                granted(name) || (name == "android.permission.ACCESS_FINE_LOCATION" &&
+                    granted("android.permission.ACCESS_COARSE_LOCATION"))
+            }
+            if (status == "Unavailable") return@forEach
+            val description = when {
+                name == "android.permission.ACCESS_FINE_LOCATION" && granted(name) -> "Precise location allowed"
+                name == "android.permission.ACCESS_FINE_LOCATION" &&
+                    granted("android.permission.ACCESS_COARSE_LOCATION") -> "Approximate location allowed"
+                Build.VERSION.SDK_INT >= 34 &&
+                    name in setOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO") &&
+                    !granted(name) && granted("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") ->
+                    "Selected photos and videos allowed"
+                else -> status
+            }
+            runtime.add(PermissionRow(name, permissionLabel(name, info),
+                "$description • Manage in Android", details()))
+        }
+
+        // Notifications are a user-controlled app setting even before API 33.
+        val notificationAction = notificationIntent()
+        if (canOpen(notificationAction)) {
+            val status = state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+            if (status != "Unavailable") managed.add(PermissionRow("android.permission.POST_NOTIFICATIONS",
+                "Notifications", "$status • Manage in Android", notificationAction))
+        }
+
+        val batteryAction = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        if (canOpen(batteryAction)) {
+            val status = try {
+                if ((ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
+                    "Unrestricted" else "Optimized"
+            } catch (_: Exception) { null }
+            if (status != null) managed.add(PermissionRow("battery_optimization", "Battery optimization",
+                "$status • Optional; unrestricted use may increase battery use.", batteryAction))
         }
 
         fun addPermissionRow(section: PreferenceCategory, item: PermissionRow) {
-            val action: (() -> Unit)? = item.intent?.let { intent -> { open(intent) } }
             val label = importantPermissions[item.name] ?: item.label
-            row(section, label, item.status + "\n" + item.name, action)
+            row(section, label, item.status) { open(item.intent) }
         }
 
-        val byName = (runtime + managed + readOnly + unavailable).associateBy { it.name }
+        val byName = (runtime + managed).associateBy { it.name }
         val important = category(screen, "Important for cloning")
         importantPermissions.keys.mapNotNull { byName[it] }.forEach { addPermissionRow(important, it) }
-        // Notification access can still be managed on devices without the
-        // POST_NOTIFICATIONS runtime permission.
-        if (Build.VERSION.SDK_INT < 33 || "android.permission.POST_NOTIFICATIONS" !in hostRequests) {
-            row(important, "Notification settings", state { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }) {
-                open(notificationIntent())
-            }
-        }
 
-        val remaining = all.count { it !in importantPermissions }
+        val remaining = byName.keys.count { it !in importantPermissions }
+        if (remaining == 0) return
         val advanced = mutableListOf<PreferenceCategory>()
         fun showMoreTitle() = if (showMore) "Show less" else "Show more ($remaining)"
-        val toggle = row(important, showMoreTitle(), "Other permissions and Android access") { }
-        // Update visibility directly, without replacing the list or moving scroll.
+        val toggle = row(important, showMoreTitle(), "Other manageable Android access") { }
         toggle.setOnPreferenceClickListener {
             showMore = !showMore
             advanced.forEach { it.isVisible = showMore }
@@ -244,30 +262,12 @@ class PermissionsFragment : PreferenceFragmentCompat() {
         fun addRows(title: String, entries: List<PermissionRow>) {
             val others = entries.filterNot { it.name in importantPermissions }
             if (others.isEmpty()) return
-            val section = category(screen, "$title (${others.size})")
+            val section = category(screen, title)
             others.forEach { addPermissionRow(section, it) }
             section.isVisible = showMore
             advanced.add(section)
         }
         addRows("Phone permissions", runtime)
-        addRows("Special permissions", managed)
-        addRows("Automatic or system-controlled", readOnly)
-        addRows("Unavailable on this device", unavailable)
-
-        val extras = category(screen, "Other Android access")
-        extras.isVisible = showMore
-        advanced.add(extras)
-        row(extras, "Battery optimization",
-            (try {
-                if ((ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
-                    "Unrestricted" else "Optimized"
-            } catch (_: Exception) { "Unavailable" }) + " • Optional; may increase battery use.") {
-            open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }
-        row(extras, "VPN authorization",
-            (try { if (VpnService.prepare(ctx) == null) "Authorized (not connection status)" else "Not authorized" }
-            catch (_: Exception) { "Unavailable" }) + " • Manage in Android VPN settings.") {
-            open(Intent(Settings.ACTION_VPN_SETTINGS))
-        }
+        addRows("Special access", managed)
     }
 }
