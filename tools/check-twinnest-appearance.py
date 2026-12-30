@@ -10,7 +10,7 @@ android = "{http://schemas.android.com/apk/res/android}"
 styles = ET.parse(res / "values/tn_appearance_styles.xml").getroot()
 assert len(styles) == 84
 keys = ["tnBackground","tnSurface","tnControl","tnStroke","tnInk","tnDim","tnAccent","tnAction","tnSelected"]
-pairs = [("tnInk","tnBackground"),("tnInk","tnSurface"),("tnDim","tnSurface"),("tnDim","tnControl"),("tnInk","tnAction"),("tnInk","tnSelected")]
+pairs = [("tnInk","tnBackground"),("tnInk","tnSurface"),("tnDim","tnSurface"),("tnDim","tnControl"),("tnInk","tnAction"),("tnInk","tnSelected"),("tnAccent","tnSurface"),("tnInk","tnControl")]
 def luminance(hexcolor):
     rgb = [int(hexcolor[i:i+2], 16) / 255 for i in (1,3,5)]
     linear = [v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in rgb]
@@ -38,3 +38,15 @@ java = (root/"java/top/niunaijun/blackboxa/appearance/AppearanceSettings.java").
 assert {n.attrib["name"] for n in styles} == set(re.findall(r"R\.style\.(TnAppearance_\w+)",java))
 assert all(a.get(android+"name") in java for a in aliases)
 print("PASS: 84 palettes, text contrast, navigation contrast, AMOLED background, 4 launcher aliases, settings entry and style references")
+
+# The shared Material Dialogs theme must use foreground colors rather than page background.
+base_styles=ET.parse(res/"values/themes.xml").getroot()
+for style in base_styles:
+    if style.attrib.get("name") in ("Theme.BlackBox","Theme.BlackBoxLight"):
+        items={i.attrib["name"]:i.text for i in style}
+        assert items["md_background_color"]=="?attr/tnSurface"
+        assert items["md_color_button_text"]=="?attr/tnAccent"
+        assert items["md_color_title"]=="?attr/tnInk"
+        assert items["md_color_content"]=="?attr/tnDim"
+        assert items["md_corner_radius"]=="20dp"
+print("PASS: dialog foreground, background and field contrast")

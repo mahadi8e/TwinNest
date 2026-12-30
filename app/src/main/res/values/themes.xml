@@ -16,6 +16,15 @@
         <item name="colorSecondaryVariant">?attr/tnControl</item>
         <item name="colorOnSecondary">?attr/tnBackground</item>
         <item name="colorSurface">?attr/tnSurface</item>
+        <!-- Shared dialog colors follow the active palette, not colorPrimary (page background). -->
+        <item name="colorBackgroundFloating">?attr/tnSurface</item>
+        <item name="android:colorBackgroundFloating">?attr/tnSurface</item>
+        <item name="android:textColorHint">?attr/tnDim</item>
+        <item name="md_background_color">?attr/tnSurface</item>
+        <item name="md_color_title">?attr/tnInk</item>
+        <item name="md_color_content">?attr/tnDim</item>
+        <item name="md_color_button_text">?attr/tnAccent</item>
+        <item name="md_corner_radius">20dp</item>
         <item name="colorOnSurface">?attr/tnInk</item>
         <item name="colorAccent">?attr/tnAccent</item>
         <item name="colorControlActivated">?attr/tnAccent</item>
@@ -48,6 +57,15 @@
         <item name="colorSecondaryVariant">?attr/tnControl</item>
         <item name="colorOnSecondary">?attr/tnBackground</item>
         <item name="colorSurface">?attr/tnSurface</item>
+        <!-- Shared dialog colors follow the active palette, not colorPrimary (page background). -->
+        <item name="colorBackgroundFloating">?attr/tnSurface</item>
+        <item name="android:colorBackgroundFloating">?attr/tnSurface</item>
+        <item name="android:textColorHint">?attr/tnDim</item>
+        <item name="md_background_color">?attr/tnSurface</item>
+        <item name="md_color_title">?attr/tnInk</item>
+        <item name="md_color_content">?attr/tnDim</item>
+        <item name="md_color_button_text">?attr/tnAccent</item>
+        <item name="md_corner_radius">20dp</item>
         <item name="colorOnSurface">?attr/tnInk</item>
         <item name="colorAccent">?attr/tnAccent</item>
         <item name="colorControlActivated">?attr/tnAccent</item>

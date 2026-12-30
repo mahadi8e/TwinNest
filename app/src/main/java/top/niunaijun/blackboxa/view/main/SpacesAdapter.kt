@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cbfg.rvadapter.RVAdapter
 import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.input.input
+import top.niunaijun.blackboxa.appearance.applyTwinNestInputColors
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
@@ -479,6 +480,7 @@ class SpacesAdapter(
                 }
                 notifySpaceChanged(userId)
             }
+            applyTwinNestInputColors(activity)
             positiveButton(res = R.string.done)
             negativeButton(res = R.string.cancel)
         }

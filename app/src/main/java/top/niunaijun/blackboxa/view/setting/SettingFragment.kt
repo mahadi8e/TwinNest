@@ -11,6 +11,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.input.input
+import top.niunaijun.blackboxa.appearance.applyTwinNestInputColors
 import com.afollestad.materialdialogs.list.listItemsSingleChoice
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
@@ -296,6 +297,7 @@ class SettingFragment : PreferenceFragmentCompat() {
                     inputType = InputType.TYPE_CLASS_TEXT,
                     allowEmpty = false
                 ) { _, input -> text = input.toString() }
+                applyTwinNestInputColors(ctx)
                 positiveButton(R.string.done) {
                     val parts = text.split(",").map { it.trim() }
                     val lat = parts.getOrNull(0)?.toDoubleOrNull()
@@ -419,6 +421,7 @@ class SettingFragment : PreferenceFragmentCompat() {
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
                     allowEmpty = true
                 ) { _, input -> text = input.toString() }
+                applyTwinNestInputColors(ctx)
                 positiveButton(R.string.vpn_config_save) {
                     // Reject a wrong config here with a clear error,
                     // instead of saving it silently and failing later.
