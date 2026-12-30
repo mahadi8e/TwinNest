@@ -1,16 +1,13 @@
 package top.niunaijun.blackboxa.view.main
 
-import android.graphics.Point
 import android.util.Log
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.edit
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import cbfg.rvadapter.RVAdapter
 import com.afollestad.materialdialogs.MaterialDialog
@@ -26,9 +23,7 @@ import top.niunaijun.blackboxa.util.ShortcutUtil
 import top.niunaijun.blackboxa.util.VpnPrompt
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.apps.AppsAdapter
-import top.niunaijun.blackboxa.view.apps.AppsTouchCallBack
 import top.niunaijun.blackboxa.view.apps.AppsViewModel
-import java.util.Collections
 
 /**
  * TwinSpace home: a vertical list of Space cards.
@@ -90,17 +85,6 @@ class SpacesAdapter(
          */
         var vpnPromptHandled = false
 
-        /** Long-press menu waiting for touch-up (upstream AppsFragment pattern). */
-        var pendingMenu: PopupMenu? = null
-    }
-
-    /** Per-grid touch bookkeeping for the deferred long-press menu. */
-    private class GridTouch(var state: SpaceState) {
-        val point = Point()
-        var downTime = 0L
-
-        /** Drag + touch helpers attach once per RecyclerView, not per bind. */
-        var helpersAttached = false
     }
 
     private val states = mutableMapOf<Int, SpaceState>()
@@ -257,11 +241,6 @@ class SpacesAdapter(
             finishOperation(state)
             if (!ok) toast(R.string.start_fail)
         }
-        viewModel.updateSortLiveData.observe(activity) { changed ->
-            if (changed == true) {
-                state.gridAdapter?.let { viewModel.updateApkOrder(userId, it.getItems()) }
-            }
-        }
     }
 
     private fun notifySpaceChanged(userId: Int) {
@@ -306,8 +285,6 @@ class SpacesAdapter(
         val gridAdapter = state.gridAdapter ?: createGridAdapter(state).also {
             state.gridAdapter = it
         }
-        val touch = (grid.tag as? GridTouch) ?: GridTouch(state).also { grid.tag = it }
-        touch.state = state
         if (grid.adapter !== gridAdapter) {
             grid.layoutManager = GridLayoutManager(activity, 4)
             // TwinSpace: grid items are fixed-size app icons, so the
@@ -322,11 +299,6 @@ class SpacesAdapter(
             // adapter's internal RecyclerView wiring; a direct assignment
             // compiles but leaves that wiring unconfirmed.
             gridAdapter.bind(grid)
-        }
-        if (!touch.helpersAttached) {
-            touch.helpersAttached = true
-            attachDragHelper(grid)
-            attachMenuTouch(grid)
         }
         gridAdapter.setItems(state.items)
         // TwinSpace, 2026-11-27: show the spinner while the first load is
@@ -355,75 +327,23 @@ class SpacesAdapter(
         return adapter
     }
 
-    private fun attachDragHelper(grid: RecyclerView) {
-        // The callback resolves the owning space dynamically from the grid's
-        // tag, because a recycled grid is rebound to different spaces.
-        val callback =
-                AppsTouchCallBack { from, to ->
-                    val state = (grid.tag as? GridTouch)?.state
-                            ?: return@AppsTouchCallBack
-                    val adapter = state.gridAdapter ?: return@AppsTouchCallBack
-                    val items = adapter.getItems()
-                    if (from in items.indices && to in items.indices) {
-                        if (from < to) {
-                            for (i in from until to) Collections.swap(items, i, i + 1)
-                        } else {
-                            for (i in from downTo to + 1) Collections.swap(items, i, i - 1)
-                        }
-                        adapter.notifyItemMoved(from, to)
-                        state.viewModel?.updateSortLiveData?.postValue(true)
-                    }
-                }
-        ItemTouchHelper(callback).attachToRecyclerView(grid)
-    }
-
-    /**
-     * Mirrors upstream AppsFragment: the long-press only *prepares* the menu;
-     * [attachMenuTouch] shows it on a clean touch-up, so a long-press drag
-     * (reorder) does not pop the menu, and a long-press hold does.
-     */
-    private fun attachMenuTouch(grid: RecyclerView) {
-        grid.setOnTouchListener { v, e ->
-            val touch = v.tag as? GridTouch ?: return@setOnTouchListener false
-            val state = touch.state
-            when (e.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    touch.point.set(0, 0)
-                    touch.downTime = System.currentTimeMillis()
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (touch.point.x == 0 && touch.point.y == 0) {
-                        touch.point.set(e.rawX.toInt(), e.rawY.toInt())
-                    }
-                    val moved =
-                            kotlin.math.abs(touch.point.x - e.rawX) > 40 ||
-                                    kotlin.math.abs(touch.point.y - e.rawY) > 40
-                    if (moved) {
-                        state.pendingMenu?.dismiss()
-                        state.pendingMenu = null
-                    }
-                }
-                MotionEvent.ACTION_UP -> {
-                    val duration = System.currentTimeMillis() - touch.downTime
-                    val moved =
-                            touch.point.x != 0 &&
-                                    (kotlin.math.abs(touch.point.x - e.rawX) > 40 ||
-                                            kotlin.math.abs(touch.point.y - e.rawY) > 40)
-                    if (!moved && duration < 500) {
-                        state.pendingMenu?.show()
-                    }
-                    state.pendingMenu = null
-                    touch.point.set(0, 0)
-                }
-            }
-            false
-        }
+    /** Keep ordering available without competing for the long-press gesture. */
+    private fun moveApp(state: SpaceState, data: AppInfo, offset: Int) {
+        if (state.busy || states[state.userId] !== state) return
+        val reordered = state.items.toMutableList()
+        val from = reordered.indexOfFirst { it.packageName == data.packageName }
+        val to = from + offset
+        if (from !in reordered.indices || to !in reordered.indices) return
+        reordered.add(to, reordered.removeAt(from))
+        state.items = reordered.toList()
+        state.viewModel?.updateApkOrder(state.userId, state.items)
+        notifySpaceChanged(state.userId)
     }
 
     private fun showAppMenu(anchor: View, state: SpaceState, data: AppInfo) {
-        if (state.busy) return
+        if (state.busy || states[state.userId] !== state || !anchor.isAttachedToWindow) return
         val userId = state.userId
-        state.pendingMenu = PopupMenu(activity, anchor).also { menu ->
+        PopupMenu(activity, anchor).also { menu ->
             menu.inflate(R.menu.app_menu)
             menu.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
@@ -463,7 +383,21 @@ class SpacesAdapter(
                 }
                 true
             }
-            // Not shown here: attachMenuTouch shows it on a clean touch-up.
+            val position = state.items.indexOfFirst { it.packageName == data.packageName }
+            if (position > 0) {
+                menu.menu.add(R.string.tn_move_earlier).setOnMenuItemClickListener {
+                    moveApp(state, data, -1)
+                    true
+                }
+            }
+            if (position >= 0 && position < state.items.lastIndex) {
+                menu.menu.add(R.string.tn_move_later).setOnMenuItemClickListener {
+                    moveApp(state, data, 1)
+                    true
+                }
+            }
+            // Show directly from the adapter's long-click callback.
+            menu.show()
         }
     }
 
