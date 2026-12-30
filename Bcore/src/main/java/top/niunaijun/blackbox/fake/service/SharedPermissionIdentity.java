@@ -22,12 +22,34 @@ final class SharedPermissionIdentity {
         }
     }
 
+    // Android 16 exposes UID and package permission checks on separate Binder paths.
+    // Translate only our current in-process guest UID, then let Android decide.
+    static void mapGuestUid(Object[] args, int index) {
+        if (args == null || index < 0 || index >= args.length
+                || !(args[index] instanceof Integer)
+                || !isCurrentGuest(BActivityThread.getAppPackageName())) return;
+        if ((Integer) args[index] == BActivityThread.getBUid()) {
+            args[index] = Process.myUid();
+        }
+    }
+
+    static void mapPermissionUid(Object[] args) {
+        if (args == null || args.length < 2) return;
+        // IPackageManager: (permission, uid). IPermissionManager: (uid, permission, device).
+        if (args[0] instanceof String && args[1] instanceof Integer) mapGuestUid(args, 1);
+        else if (args[0] instanceof Integer && args[1] instanceof String) mapGuestUid(args, 0);
+    }
+
     static void mapAppOpsIdentity(Object[] args, int packageIndex) {
         if (args == null || packageIndex < 1 || packageIndex >= args.length
-                || !isCurrentGuest(args[packageIndex])
                 || !(args[packageIndex - 1] instanceof Integer)) return;
         int uid = (Integer) args[packageIndex - 1];
-        if (uid == BActivityThread.getBUid() || uid == Process.myUid()) {
+        boolean guestPair = isCurrentGuest(args[packageIndex])
+                && (uid == BActivityThread.getBUid() || uid == Process.myUid());
+        boolean hostNameWithGuestUid = isCurrentGuest(BActivityThread.getAppPackageName())
+                && BlackBoxCore.getHostPkg().equals(args[packageIndex])
+                && uid == BActivityThread.getBUid();
+        if (guestPair || hostNameWithGuestUid) {
             args[packageIndex - 1] = Process.myUid();
             args[packageIndex] = BlackBoxCore.getHostPkg();
         }
