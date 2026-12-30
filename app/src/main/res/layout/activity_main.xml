@@ -52,7 +52,7 @@
         android:gravity="center"
         android:clickable="true"
         android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
+        android:foreground="@null"
         android:contentDescription="@string/tn_home">
         <ImageView android:id="@+id/navHomeIcon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/tn_nav_home" android:tint="@color/ts_text_secondary" android:importantForAccessibility="no"/>
         <TextView android:id="@+id/navHomeLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="@string/tn_home" android:textColor="@color/ts_text_primary" android:textSize="12sp" android:visibility="gone"/>
@@ -66,7 +66,7 @@
         android:gravity="center"
         android:clickable="true"
         android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
+        android:foreground="@null"
         android:contentDescription="@string/tn_spaces">
         <ImageView android:id="@+id/navSpacesIcon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/tn_nav_spaces" android:tint="@color/ts_text_secondary" android:importantForAccessibility="no"/>
         <TextView android:id="@+id/navSpacesLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="@string/tn_spaces" android:textColor="@color/ts_text_primary" android:textSize="12sp" android:visibility="gone"/>
@@ -80,7 +80,7 @@
         android:gravity="center"
         android:clickable="true"
         android:focusable="true"
-        android:foreground="?attr/selectableItemBackground"
+        android:foreground="@null"
         android:contentDescription="@string/tn_settings">
         <ImageView android:id="@+id/navSettingsIcon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/tn_nav_settings" android:tint="@color/ts_text_secondary" android:importantForAccessibility="no"/>
         <TextView android:id="@+id/navSettingsLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="@string/tn_settings" android:textColor="@color/ts_text_primary" android:textSize="12sp" android:visibility="gone"/>
