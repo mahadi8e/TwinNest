@@ -38,6 +38,12 @@ public class ActivityManagerCommonProxy {
             assert intent != null;
             
             
+            // The permission controller belongs to Android, never to a Space.
+            // Preserve its real result token and requested permissions.
+            if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())
+                    && intent.getPackage() != null) {
+                return method.invoke(who, args);
+            }
             if (intent.getParcelableExtra("_B_|_target_") != null) {
                 return method.invoke(who, args);
             }
