@@ -117,6 +117,7 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
             }
 
             setContentView(viewBinding.root)
+            viewBinding.headerLogo.setImageResource(top.niunaijun.blackboxa.appearance.AppearanceSettings.drawable(this, top.niunaijun.blackboxa.appearance.AppearanceSettings.icon(this)))
             initSpaces()
             initFab()
             initChrome()

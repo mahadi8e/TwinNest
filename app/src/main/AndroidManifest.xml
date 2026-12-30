@@ -37,13 +37,32 @@
             android:name=".view.main.WelcomeActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:theme="@style/WelcomeTheme">
+            android:theme="@style/WelcomeTheme" />
+        <activity-alias android:name="top.niunaijun.blackboxa.LauncherOriginal" android:targetActivity=".view.main.WelcomeActivity" android:enabled="true" android:exported="true" android:icon="@drawable/tn_logo" android:label="@string/tn_app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name="top.niunaijun.blackboxa.LauncherOcean" android:targetActivity=".view.main.WelcomeActivity" android:enabled="false" android:exported="true" android:icon="@drawable/tn_logo_ocean" android:label="@string/tn_app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="top.niunaijun.blackboxa.LauncherMint" android:targetActivity=".view.main.WelcomeActivity" android:enabled="false" android:exported="true" android:icon="@drawable/tn_logo_mint" android:label="@string/tn_app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="top.niunaijun.blackboxa.LauncherRose" android:targetActivity=".view.main.WelcomeActivity" android:enabled="false" android:exported="true" android:icon="@drawable/tn_logo_rose" android:label="@string/tn_app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity android:name=".appearance.AppearanceActivity" android:exported="false" />
         <activity android:name=".view.list.ListActivity" />
         <activity android:name=".view.fake.FakeManagerActivity" />
 

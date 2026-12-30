@@ -7,6 +7,7 @@ on:
       - 'app/**'
       - 'Bcore/**'
       - 'tools/check_permissions.py'
+      - 'tools/check-twinnest-appearance.py'
       - 'build.gradle'
       - '.github/workflows/twinnest-ui-check.yml'
 
@@ -21,6 +22,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check permission declarations
         run: python3 tools/check_permissions.py
+      - name: Check appearance palettes and launcher entries
+        run: python3 tools/check-twinnest-appearance.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

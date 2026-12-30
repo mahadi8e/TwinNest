@@ -1,0 +1,926 @@
+<resources>
+    <style name="TnAppearance_Day_0_0" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#EFEEFA</item>
+        <item name="tnStroke">#DEDCF5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#5B52CF</item>
+        <item name="tnAction">#E5E3F7</item>
+        <item name="tnSelected">#DEDCF5</item>
+    </style>
+    <style name="TnAppearance_Day_0_1" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#E8F0F7</item>
+        <item name="tnStroke">#D1E2EE</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#176CAA</item>
+        <item name="tnAction">#DAE7F1</item>
+        <item name="tnSelected">#D1E2EE</item>
+    </style>
+    <style name="TnAppearance_Day_0_2" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#E8F1F0</item>
+        <item name="tnStroke">#D0E4E0</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#167664</item>
+        <item name="tnAction">#DAE9E6</item>
+        <item name="tnSelected">#D0E4E0</item>
+    </style>
+    <style name="TnAppearance_Day_0_3" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#F6EBF0</item>
+        <item name="tnStroke">#ECD8E1</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#A13A69</item>
+        <item name="tnAction">#F0DFE7</item>
+        <item name="tnSelected">#ECD8E1</item>
+    </style>
+    <style name="TnAppearance_Day_0_4" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#F4EFE6</item>
+        <item name="tnStroke">#EAE0CC</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#946200</item>
+        <item name="tnAction">#EEE6D6</item>
+        <item name="tnSelected">#EAE0CC</item>
+    </style>
+    <style name="TnAppearance_Day_0_5" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#EDEFF2</item>
+        <item name="tnStroke">#DBE0E5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#49637E</item>
+        <item name="tnAction">#E2E6EA</item>
+        <item name="tnSelected">#DBE0E5</item>
+    </style>
+    <style name="TnAppearance_Day_0_6" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#EDF0F2</item>
+        <item name="tnStroke">#DCE1E4</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#4E687A</item>
+        <item name="tnAction">#E3E7EA</item>
+        <item name="tnSelected">#DCE1E4</item>
+    </style>
+    <style name="TnAppearance_Day_1_0" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EEF6FA</item>
+        <item name="tnSurface">#FAFDFF</item>
+        <item name="tnControl">#EAECFA</item>
+        <item name="tnStroke">#DADBF5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#5B52CF</item>
+        <item name="tnAction">#E1E2F7</item>
+        <item name="tnSelected">#DADBF5</item>
+    </style>
+    <style name="TnAppearance_Day_1_1" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EEF6FA</item>
+        <item name="tnSurface">#FAFDFF</item>
+        <item name="tnControl">#E3EFF7</item>
+        <item name="tnStroke">#CDE0EE</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#176CAA</item>
+        <item name="tnAction">#D6E6F1</item>
+        <item name="tnSelected">#CDE0EE</item>
+    </style>
+    <style name="TnAppearance_Day_1_2" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EEF6FA</item>
+        <item name="tnSurface">#FAFDFF</item>
+        <item name="tnControl">#E3F0F0</item>
+        <item name="tnStroke">#CCE2E0</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#167664</item>
+        <item name="tnAction">#D6E7E6</item>
+        <item name="tnSelected">#CCE2E0</item>
+    </style>
+    <style name="TnAppearance_Day_1_3" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EEF6FA</item>
+        <item name="tnSurface">#FAFDFF</item>
+        <item name="tnControl">#F1EAF0</item>
+        <item name="tnStroke">#E8D6E1</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#A13A69</item>
+        <item name="tnAction">#ECDEE7</item>
+        <item name="tnSelected">#E8D6E1</item>
+    </style>
+    <style name="TnAppearance_Day_1_4" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EEF6FA</item>
+        <item name="tnSurface">#FAFDFF</item>
+        <item name="tnControl">#F0EEE6</item>
+        <item name="tnStroke">#E6DECC</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#946200</item>
+        <item name="tnAction">#EAE4D6</item>
+        <item name="tnSelected">#E6DECC</item>
+    </style>
+    <style name="TnAppearance_Day_1_5" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EEF6FA</item>
+        <item name="tnSurface">#FAFDFF</item>
+        <item name="tnControl">#E8EEF2</item>
+        <item name="tnStroke">#D7DEE5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#49637E</item>
+        <item name="tnAction">#DEE4EA</item>
+        <item name="tnSelected">#D7DEE5</item>
+    </style>
+    <style name="TnAppearance_Day_1_6" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EEF6FA</item>
+        <item name="tnSurface">#FAFDFF</item>
+        <item name="tnControl">#E9EEF2</item>
+        <item name="tnStroke">#D8DFE4</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#4E687A</item>
+        <item name="tnAction">#DEE5EA</item>
+        <item name="tnSelected">#D8DFE4</item>
+    </style>
+    <style name="TnAppearance_Day_2_0" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EFF8F2</item>
+        <item name="tnSurface">#FAFFFB</item>
+        <item name="tnControl">#EAEEF7</item>
+        <item name="tnStroke">#DADCF2</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#5B52CF</item>
+        <item name="tnAction">#E1E3F4</item>
+        <item name="tnSelected">#DADCF2</item>
+    </style>
+    <style name="TnAppearance_Day_2_1" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EFF8F2</item>
+        <item name="tnSurface">#FAFFFB</item>
+        <item name="tnControl">#E3F0F3</item>
+        <item name="tnStroke">#CDE2EB</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#176CAA</item>
+        <item name="tnAction">#D6E7EE</item>
+        <item name="tnSelected">#CDE2EB</item>
+    </style>
+    <style name="TnAppearance_Day_2_2" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EFF8F2</item>
+        <item name="tnSurface">#FAFFFB</item>
+        <item name="tnControl">#E3F1EC</item>
+        <item name="tnStroke">#CCE4DD</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#167664</item>
+        <item name="tnAction">#D6E9E3</item>
+        <item name="tnSelected">#CCE4DD</item>
+    </style>
+    <style name="TnAppearance_Day_2_3" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EFF8F2</item>
+        <item name="tnSurface">#FAFFFB</item>
+        <item name="tnControl">#F1EBEC</item>
+        <item name="tnStroke">#E8D8DE</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#A13A69</item>
+        <item name="tnAction">#ECDFE4</item>
+        <item name="tnSelected">#E8D8DE</item>
+    </style>
+    <style name="TnAppearance_Day_2_4" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EFF8F2</item>
+        <item name="tnSurface">#FAFFFB</item>
+        <item name="tnControl">#F0EFE2</item>
+        <item name="tnStroke">#E6E0C9</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#946200</item>
+        <item name="tnAction">#EAE6D3</item>
+        <item name="tnSelected">#E6E0C9</item>
+    </style>
+    <style name="TnAppearance_Day_2_5" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EFF8F2</item>
+        <item name="tnSurface">#FAFFFB</item>
+        <item name="tnControl">#E8EFEF</item>
+        <item name="tnStroke">#D7E0E2</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#49637E</item>
+        <item name="tnAction">#DEE6E7</item>
+        <item name="tnSelected">#D7E0E2</item>
+    </style>
+    <style name="TnAppearance_Day_2_6" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#EFF8F2</item>
+        <item name="tnSurface">#FAFFFB</item>
+        <item name="tnControl">#E9F0EE</item>
+        <item name="tnStroke">#D8E1E1</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#4E687A</item>
+        <item name="tnAction">#DEE7E6</item>
+        <item name="tnSelected">#D8E1E1</item>
+    </style>
+    <style name="TnAppearance_Day_3_0" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F4F0FC</item>
+        <item name="tnSurface">#FDFBFF</item>
+        <item name="tnControl">#EDEAFA</item>
+        <item name="tnStroke">#DDD9F5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#5B52CF</item>
+        <item name="tnAction">#E3E0F7</item>
+        <item name="tnSelected">#DDD9F5</item>
+    </style>
+    <style name="TnAppearance_Day_3_1" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F4F0FC</item>
+        <item name="tnSurface">#FDFBFF</item>
+        <item name="tnControl">#E6EDF7</item>
+        <item name="tnStroke">#CFDEEE</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#176CAA</item>
+        <item name="tnAction">#D8E4F1</item>
+        <item name="tnSelected">#CFDEEE</item>
+    </style>
+    <style name="TnAppearance_Day_3_2" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F4F0FC</item>
+        <item name="tnSurface">#FDFBFF</item>
+        <item name="tnControl">#E6EEF0</item>
+        <item name="tnStroke">#CFE0E0</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#167664</item>
+        <item name="tnAction">#D8E6E6</item>
+        <item name="tnSelected">#CFE0E0</item>
+    </style>
+    <style name="TnAppearance_Day_3_3" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F4F0FC</item>
+        <item name="tnSurface">#FDFBFF</item>
+        <item name="tnControl">#F4E8F0</item>
+        <item name="tnStroke">#EBD4E1</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#A13A69</item>
+        <item name="tnAction">#EEDCE7</item>
+        <item name="tnSelected">#EBD4E1</item>
+    </style>
+    <style name="TnAppearance_Day_3_4" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F4F0FC</item>
+        <item name="tnSurface">#FDFBFF</item>
+        <item name="tnControl">#F3ECE6</item>
+        <item name="tnStroke">#E8DCCC</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#946200</item>
+        <item name="tnAction">#ECE3D6</item>
+        <item name="tnSelected">#E8DCCC</item>
+    </style>
+    <style name="TnAppearance_Day_3_5" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F4F0FC</item>
+        <item name="tnSurface">#FDFBFF</item>
+        <item name="tnControl">#EBECF2</item>
+        <item name="tnStroke">#D9DDE5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#49637E</item>
+        <item name="tnAction">#E0E3EA</item>
+        <item name="tnSelected">#D9DDE5</item>
+    </style>
+    <style name="TnAppearance_Day_3_6" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F4F0FC</item>
+        <item name="tnSurface">#FDFBFF</item>
+        <item name="tnControl">#ECECF2</item>
+        <item name="tnStroke">#DADEE4</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#4E687A</item>
+        <item name="tnAction">#E1E3EA</item>
+        <item name="tnSelected">#DADEE4</item>
+    </style>
+    <style name="TnAppearance_Day_4_0" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#FAF0F3</item>
+        <item name="tnSurface">#FFF9FB</item>
+        <item name="tnControl">#EFE8F7</item>
+        <item name="tnStroke">#DED8F2</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#5B52CF</item>
+        <item name="tnAction">#E5DEF4</item>
+        <item name="tnSelected">#DED8F2</item>
+    </style>
+    <style name="TnAppearance_Day_4_1" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#FAF0F3</item>
+        <item name="tnSurface">#FFF9FB</item>
+        <item name="tnControl">#E8EBF3</item>
+        <item name="tnStroke">#D1DDEB</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#176CAA</item>
+        <item name="tnAction">#DAE2EE</item>
+        <item name="tnSelected">#D1DDEB</item>
+    </style>
+    <style name="TnAppearance_Day_4_2" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#FAF0F3</item>
+        <item name="tnSurface">#FFF9FB</item>
+        <item name="tnControl">#E8ECEC</item>
+        <item name="tnStroke">#D0DFDD</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#167664</item>
+        <item name="tnAction">#DAE4E3</item>
+        <item name="tnSelected">#D0DFDD</item>
+    </style>
+    <style name="TnAppearance_Day_4_3" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#FAF0F3</item>
+        <item name="tnSurface">#FFF9FB</item>
+        <item name="tnControl">#F6E6EC</item>
+        <item name="tnStroke">#ECD3DE</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#A13A69</item>
+        <item name="tnAction">#F0DAE4</item>
+        <item name="tnSelected">#ECD3DE</item>
+    </style>
+    <style name="TnAppearance_Day_4_4" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#FAF0F3</item>
+        <item name="tnSurface">#FFF9FB</item>
+        <item name="tnControl">#F4EAE2</item>
+        <item name="tnStroke">#EADBC9</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#946200</item>
+        <item name="tnAction">#EEE1D3</item>
+        <item name="tnSelected">#EADBC9</item>
+    </style>
+    <style name="TnAppearance_Day_4_5" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#FAF0F3</item>
+        <item name="tnSurface">#FFF9FB</item>
+        <item name="tnControl">#EDEAEF</item>
+        <item name="tnStroke">#DBDBE2</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#49637E</item>
+        <item name="tnAction">#E2E1E7</item>
+        <item name="tnSelected">#DBDBE2</item>
+    </style>
+    <style name="TnAppearance_Day_4_6" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#FAF0F3</item>
+        <item name="tnSurface">#FFF9FB</item>
+        <item name="tnControl">#EDEBEE</item>
+        <item name="tnStroke">#DCDCE1</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#4E687A</item>
+        <item name="tnAction">#E3E2E6</item>
+        <item name="tnSelected">#DCDCE1</item>
+    </style>
+    <style name="TnAppearance_Day_5_0" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F5F5F5</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#EFEEFA</item>
+        <item name="tnStroke">#DEDCF5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#5B52CF</item>
+        <item name="tnAction">#E5E3F7</item>
+        <item name="tnSelected">#DEDCF5</item>
+    </style>
+    <style name="TnAppearance_Day_5_1" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F5F5F5</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#E8F0F7</item>
+        <item name="tnStroke">#D1E2EE</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#176CAA</item>
+        <item name="tnAction">#DAE7F1</item>
+        <item name="tnSelected">#D1E2EE</item>
+    </style>
+    <style name="TnAppearance_Day_5_2" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F5F5F5</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#E8F1F0</item>
+        <item name="tnStroke">#D0E4E0</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#167664</item>
+        <item name="tnAction">#DAE9E6</item>
+        <item name="tnSelected">#D0E4E0</item>
+    </style>
+    <style name="TnAppearance_Day_5_3" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F5F5F5</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#F6EBF0</item>
+        <item name="tnStroke">#ECD8E1</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#A13A69</item>
+        <item name="tnAction">#F0DFE7</item>
+        <item name="tnSelected">#ECD8E1</item>
+    </style>
+    <style name="TnAppearance_Day_5_4" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F5F5F5</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#F4EFE6</item>
+        <item name="tnStroke">#EAE0CC</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#946200</item>
+        <item name="tnAction">#EEE6D6</item>
+        <item name="tnSelected">#EAE0CC</item>
+    </style>
+    <style name="TnAppearance_Day_5_5" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F5F5F5</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#EDEFF2</item>
+        <item name="tnStroke">#DBE0E5</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#49637E</item>
+        <item name="tnAction">#E2E6EA</item>
+        <item name="tnSelected">#DBE0E5</item>
+    </style>
+    <style name="TnAppearance_Day_5_6" parent="Theme.BlackBoxLight">
+        <item name="tnBackground">#F5F5F5</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#EDF0F2</item>
+        <item name="tnStroke">#DCE1E4</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#4E687A</item>
+        <item name="tnAction">#E3E7EA</item>
+        <item name="tnSelected">#DCE1E4</item>
+    </style>
+    <style name="TnAppearance_Night_0_0" parent="Theme.BlackBox">
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#2F344E</item>
+        <item name="tnStroke">#393D5C</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACA8FF</item>
+        <item name="tnAction">#46496E</item>
+        <item name="tnSelected">#424568</item>
+    </style>
+    <style name="TnAppearance_Night_0_1" parent="Theme.BlackBox">
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#2B384D</item>
+        <item name="tnStroke">#32445B</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#83CBFB</item>
+        <item name="tnAction">#3B536D</item>
+        <item name="tnSelected">#384E67</item>
+    </style>
+    <style name="TnAppearance_Night_0_2" parent="Theme.BlackBox">
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#2B3A47</item>
+        <item name="tnStroke">#314750</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#81DBC0</item>
+        <item name="tnAction">#3A575D</item>
+        <item name="tnSelected">#375159</item>
+    </style>
+    <style name="TnAppearance_Night_0_3" parent="Theme.BlackBox">
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#373448</item>
+        <item name="tnStroke">#463D52</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F5A6C8</item>
+        <item name="tnAction">#5A495F</item>
+        <item name="tnSelected">#53455B</item>
+    </style>
+    <style name="TnAppearance_Night_0_4" parent="Theme.BlackBox">
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#373840</item>
+        <item name="tnStroke">#464445</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F4CE80</item>
+        <item name="tnAction">#59534B</item>
+        <item name="tnSelected">#534E49</item>
+    </style>
+    <style name="TnAppearance_Night_0_5" parent="Theme.BlackBox">
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#2F384B</item>
+        <item name="tnStroke">#394357</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACC9E2</item>
+        <item name="tnAction">#465266</item>
+        <item name="tnSelected">#424D61</item>
+    </style>
+    <style name="TnAppearance_Night_0_6" parent="Theme.BlackBox">
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#30374A</item>
+        <item name="tnStroke">#30374A</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#B6D6E0</item>
+        <item name="tnAction">#4E687A</item>
+        <item name="tnSelected">#4D5B69</item>
+    </style>
+    <style name="TnAppearance_Night_1_0" parent="Theme.BlackBox">
+        <item name="tnBackground">#0C1E2B</item>
+        <item name="tnSurface">#152B3B</item>
+        <item name="tnControl">#263951</item>
+        <item name="tnStroke">#30425E</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACA8FF</item>
+        <item name="tnAction">#3E4D70</item>
+        <item name="tnSelected">#39496A</item>
+    </style>
+    <style name="TnAppearance_Night_1_1" parent="Theme.BlackBox">
+        <item name="tnBackground">#0C1E2B</item>
+        <item name="tnSurface">#152B3B</item>
+        <item name="tnControl">#213D50</item>
+        <item name="tnStroke">#29485E</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#83CBFB</item>
+        <item name="tnAction">#33566F</item>
+        <item name="tnSelected">#2F5169</item>
+    </style>
+    <style name="TnAppearance_Night_1_2" parent="Theme.BlackBox">
+        <item name="tnBackground">#0C1E2B</item>
+        <item name="tnSurface">#152B3B</item>
+        <item name="tnControl">#213E4A</item>
+        <item name="tnStroke">#284B53</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#81DBC0</item>
+        <item name="tnAction">#325B5F</item>
+        <item name="tnSelected">#2F555B</item>
+    </style>
+    <style name="TnAppearance_Night_1_3" parent="Theme.BlackBox">
+        <item name="tnBackground">#0C1E2B</item>
+        <item name="tnSurface">#152B3B</item>
+        <item name="tnControl">#2E394B</item>
+        <item name="tnStroke">#3D4154</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F5A6C8</item>
+        <item name="tnAction">#514C61</item>
+        <item name="tnSelected">#4B495D</item>
+    </style>
+    <style name="TnAppearance_Night_1_4" parent="Theme.BlackBox">
+        <item name="tnBackground">#0C1E2B</item>
+        <item name="tnSurface">#152B3B</item>
+        <item name="tnControl">#2E3D43</item>
+        <item name="tnStroke">#3D4847</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F4CE80</item>
+        <item name="tnAction">#51574E</item>
+        <item name="tnSelected">#4B524C</item>
+    </style>
+    <style name="TnAppearance_Night_1_5" parent="Theme.BlackBox">
+        <item name="tnBackground">#0C1E2B</item>
+        <item name="tnSurface">#152B3B</item>
+        <item name="tnControl">#263C4D</item>
+        <item name="tnStroke">#304759</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACC9E2</item>
+        <item name="tnAction">#3E5668</item>
+        <item name="tnSelected">#395163</item>
+    </style>
+    <style name="TnAppearance_Night_1_6" parent="Theme.BlackBox">
+        <item name="tnBackground">#0C1E2B</item>
+        <item name="tnSurface">#152B3B</item>
+        <item name="tnControl">#273E4D</item>
+        <item name="tnStroke">#324A59</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#B6D6E0</item>
+        <item name="tnAction">#405968</item>
+        <item name="tnSelected">#3C5463</item>
+    </style>
+    <style name="TnAppearance_Night_2_0" parent="Theme.BlackBox">
+        <item name="tnBackground">#0D241D</item>
+        <item name="tnSurface">#173329</item>
+        <item name="tnControl">#274041</item>
+        <item name="tnStroke">#324850</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACA8FF</item>
+        <item name="tnAction">#3F5363</item>
+        <item name="tnSelected">#3B4F5C</item>
+    </style>
+    <style name="TnAppearance_Night_2_1" parent="Theme.BlackBox">
+        <item name="tnBackground">#0D241D</item>
+        <item name="tnSurface">#173329</item>
+        <item name="tnControl">#234440</item>
+        <item name="tnStroke">#2A4E4F</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#83CBFB</item>
+        <item name="tnAction">#345C62</item>
+        <item name="tnSelected">#31575B</item>
+    </style>
+    <style name="TnAppearance_Night_2_2" parent="Theme.BlackBox">
+        <item name="tnBackground">#0D241D</item>
+        <item name="tnSurface">#173329</item>
+        <item name="tnControl">#23453A</item>
+        <item name="tnStroke">#2A5144</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#81DBC0</item>
+        <item name="tnAction">#346052</item>
+        <item name="tnSelected">#305B4D</item>
+    </style>
+    <style name="TnAppearance_Night_2_3" parent="Theme.BlackBox">
+        <item name="tnBackground">#0D241D</item>
+        <item name="tnSurface">#173329</item>
+        <item name="tnControl">#2F403A</item>
+        <item name="tnStroke">#3F4846</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F5A6C8</item>
+        <item name="tnAction">#535254</item>
+        <item name="tnSelected">#4C4F4F</item>
+    </style>
+    <style name="TnAppearance_Night_2_4" parent="Theme.BlackBox">
+        <item name="tnBackground">#0D241D</item>
+        <item name="tnSurface">#173329</item>
+        <item name="tnControl">#2F4433</item>
+        <item name="tnStroke">#3F4F39</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F4CE80</item>
+        <item name="tnAction">#535D40</item>
+        <item name="tnSelected">#4C583E</item>
+    </style>
+    <style name="TnAppearance_Night_2_5" parent="Theme.BlackBox">
+        <item name="tnBackground">#0D241D</item>
+        <item name="tnSurface">#173329</item>
+        <item name="tnControl">#27443D</item>
+        <item name="tnStroke">#324E4A</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACC9E2</item>
+        <item name="tnAction">#3F5C5B</item>
+        <item name="tnSelected">#3B5755</item>
+    </style>
+    <style name="TnAppearance_Night_2_6" parent="Theme.BlackBox">
+        <item name="tnBackground">#0D241D</item>
+        <item name="tnSurface">#173329</item>
+        <item name="tnControl">#28453D</item>
+        <item name="tnStroke">#34504A</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#B6D6E0</item>
+        <item name="tnAction">#425F5A</item>
+        <item name="tnSelected">#3D5A55</item>
+    </style>
+    <style name="TnAppearance_Night_3_0" parent="Theme.BlackBox">
+        <item name="tnBackground">#1C142B</item>
+        <item name="tnSurface">#2A203C</item>
+        <item name="tnControl">#382F51</item>
+        <item name="tnStroke">#41385F</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACA8FF</item>
+        <item name="tnAction">#4D4571</item>
+        <item name="tnSelected">#49416B</item>
+    </style>
+    <style name="TnAppearance_Night_3_1" parent="Theme.BlackBox">
+        <item name="tnBackground">#1C142B</item>
+        <item name="tnSurface">#2A203C</item>
+        <item name="tnControl">#343351</item>
+        <item name="tnStroke">#3A3F5E</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#83CBFB</item>
+        <item name="tnAction">#424E70</item>
+        <item name="tnSelected">#3F496A</item>
+    </style>
+    <style name="TnAppearance_Night_3_2" parent="Theme.BlackBox">
+        <item name="tnBackground">#1C142B</item>
+        <item name="tnSurface">#2A203C</item>
+        <item name="tnControl">#34354B</item>
+        <item name="tnStroke">#3A4254</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#81DBC0</item>
+        <item name="tnAction">#415260</item>
+        <item name="tnSelected">#3F4D5C</item>
+    </style>
+    <style name="TnAppearance_Night_3_3" parent="Theme.BlackBox">
+        <item name="tnBackground">#1C142B</item>
+        <item name="tnSurface">#2A203C</item>
+        <item name="tnControl">#402F4B</item>
+        <item name="tnStroke">#4F3855</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F5A6C8</item>
+        <item name="tnAction">#614462</item>
+        <item name="tnSelected">#5B405E</item>
+    </style>
+    <style name="TnAppearance_Night_3_4" parent="Theme.BlackBox">
+        <item name="tnBackground">#1C142B</item>
+        <item name="tnSurface">#2A203C</item>
+        <item name="tnControl">#403343</item>
+        <item name="tnStroke">#4E3F48</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F4CE80</item>
+        <item name="tnAction">#614F4E</item>
+        <item name="tnSelected">#5A4A4C</item>
+    </style>
+    <style name="TnAppearance_Night_3_5" parent="Theme.BlackBox">
+        <item name="tnBackground">#1C142B</item>
+        <item name="tnSurface">#2A203C</item>
+        <item name="tnControl">#38334E</item>
+        <item name="tnStroke">#413E5A</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACC9E2</item>
+        <item name="tnAction">#4D4E69</item>
+        <item name="tnSelected">#494964</item>
+    </style>
+    <style name="TnAppearance_Night_3_6" parent="Theme.BlackBox">
+        <item name="tnBackground">#1C142B</item>
+        <item name="tnSurface">#2A203C</item>
+        <item name="tnControl">#39344E</item>
+        <item name="tnStroke">#43415A</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#B6D6E0</item>
+        <item name="tnAction">#505168</item>
+        <item name="tnSelected">#4C4C63</item>
+    </style>
+    <style name="TnAppearance_Night_4_0" parent="Theme.BlackBox">
+        <item name="tnBackground">#27151F</item>
+        <item name="tnSurface">#3B2230</item>
+        <item name="tnControl">#473147</item>
+        <item name="tnStroke">#4F3A55</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACA8FF</item>
+        <item name="tnAction">#5A4668</item>
+        <item name="tnSelected">#564262</item>
+    </style>
+    <style name="TnAppearance_Night_4_1" parent="Theme.BlackBox">
+        <item name="tnBackground">#27151F</item>
+        <item name="tnSurface">#3B2230</item>
+        <item name="tnControl">#433546</item>
+        <item name="tnStroke">#484055</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#83CBFB</item>
+        <item name="tnAction">#4E5067</item>
+        <item name="tnSelected">#4C4B61</item>
+    </style>
+    <style name="TnAppearance_Night_4_2" parent="Theme.BlackBox">
+        <item name="tnBackground">#27151F</item>
+        <item name="tnSurface">#3B2230</item>
+        <item name="tnControl">#433640</item>
+        <item name="tnStroke">#48434A</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#81DBC0</item>
+        <item name="tnAction">#4E5457</item>
+        <item name="tnSelected">#4C4E53</item>
+    </style>
+    <style name="TnAppearance_Night_4_3" parent="Theme.BlackBox">
+        <item name="tnBackground">#27151F</item>
+        <item name="tnSurface">#3B2230</item>
+        <item name="tnControl">#4F3141</item>
+        <item name="tnStroke">#5C3A4B</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F5A6C8</item>
+        <item name="tnAction">#6D4659</item>
+        <item name="tnSelected">#684254</item>
+    </style>
+    <style name="TnAppearance_Night_4_4" parent="Theme.BlackBox">
+        <item name="tnBackground">#27151F</item>
+        <item name="tnSurface">#3B2230</item>
+        <item name="tnControl">#4F3539</item>
+        <item name="tnStroke">#5C413E</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F4CE80</item>
+        <item name="tnAction">#6D5046</item>
+        <item name="tnSelected">#674B43</item>
+    </style>
+    <style name="TnAppearance_Night_4_5" parent="Theme.BlackBox">
+        <item name="tnBackground">#27151F</item>
+        <item name="tnSurface">#3B2230</item>
+        <item name="tnControl">#473444</item>
+        <item name="tnStroke">#4F4050</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACC9E2</item>
+        <item name="tnAction">#5A4F60</item>
+        <item name="tnSelected">#564A5B</item>
+    </style>
+    <style name="TnAppearance_Night_4_6" parent="Theme.BlackBox">
+        <item name="tnBackground">#27151F</item>
+        <item name="tnSurface">#3B2230</item>
+        <item name="tnControl">#493643</item>
+        <item name="tnStroke">#514250</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#B6D6E0</item>
+        <item name="tnAction">#5C5360</item>
+        <item name="tnSelected">#594D5A</item>
+    </style>
+    <style name="TnAppearance_Night_5_0" parent="Theme.BlackBox">
+        <item name="tnBackground">#000000</item>
+        <item name="tnSurface">#191919</item>
+        <item name="tnControl">#292932</item>
+        <item name="tnStroke">#333342</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACA8FF</item>
+        <item name="tnAction">#414057</item>
+        <item name="tnSelected">#3C3B50</item>
+    </style>
+    <style name="TnAppearance_Night_5_1" parent="Theme.BlackBox">
+        <item name="tnBackground">#000000</item>
+        <item name="tnSurface">#191919</item>
+        <item name="tnControl">#252D32</item>
+        <item name="tnStroke">#2C3942</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#83CBFB</item>
+        <item name="tnAction">#364956</item>
+        <item name="tnSelected">#32444F</item>
+    </style>
+    <style name="TnAppearance_Night_5_2" parent="Theme.BlackBox">
+        <item name="tnBackground">#000000</item>
+        <item name="tnSurface">#191919</item>
+        <item name="tnControl">#242E2B</item>
+        <item name="tnStroke">#2C3C37</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#81DBC0</item>
+        <item name="tnAction">#354D46</item>
+        <item name="tnSelected">#324841</item>
+    </style>
+    <style name="TnAppearance_Night_5_3" parent="Theme.BlackBox">
+        <item name="tnBackground">#000000</item>
+        <item name="tnSurface">#191919</item>
+        <item name="tnControl">#31292C</item>
+        <item name="tnStroke">#413239</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F5A6C8</item>
+        <item name="tnAction">#543F48</item>
+        <item name="tnSelected">#4E3B43</item>
+    </style>
+    <style name="TnAppearance_Night_5_4" parent="Theme.BlackBox">
+        <item name="tnBackground">#000000</item>
+        <item name="tnSurface">#191919</item>
+        <item name="tnControl">#312D24</item>
+        <item name="tnStroke">#403A2C</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#F4CE80</item>
+        <item name="tnAction">#544A35</item>
+        <item name="tnSelected">#4E4432</item>
+    </style>
+    <style name="TnAppearance_Night_5_5" parent="Theme.BlackBox">
+        <item name="tnBackground">#000000</item>
+        <item name="tnSurface">#191919</item>
+        <item name="tnControl">#292C2F</item>
+        <item name="tnStroke">#33393D</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#ACC9E2</item>
+        <item name="tnAction">#41494F</item>
+        <item name="tnSelected">#3C4349</item>
+    </style>
+    <style name="TnAppearance_Night_5_6" parent="Theme.BlackBox">
+        <item name="tnBackground">#000000</item>
+        <item name="tnSurface">#191919</item>
+        <item name="tnControl">#2A2E2F</item>
+        <item name="tnStroke">#353B3D</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#B6D6E0</item>
+        <item name="tnAction">#434C4F</item>
+        <item name="tnSelected">#3F4649</item>
+    </style>
+</resources>

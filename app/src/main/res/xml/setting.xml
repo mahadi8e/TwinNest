@@ -4,6 +4,9 @@
 
 
 
+    <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_appearance_category">
+        <Preference app:iconSpaceReserved="false" android:key="appearance_center" android:title="@string/tn_appearance_title" android:summary="@string/tn_appearance_summary" />
+    </PreferenceCategory>
     <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_permissions_category">
         <Preference app:iconSpaceReserved="false" android:key="permissions_center" android:title="@string/tn_permissions" android:summary="@string/tn_permissions_summary" />
     </PreferenceCategory>

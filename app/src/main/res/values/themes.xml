@@ -1,40 +1,74 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
-
-    <!-- TwinNest Classic dark palette. Existing theme identifiers are retained. -->
+<resources>
     <style name="Theme.BlackBox" parent="Theme.MaterialComponents.NoActionBar">
-
-        <item name="colorPrimary">@color/ts_background</item>
-        <item name="colorPrimaryVariant">@color/ts_background</item>
-        <item name="colorOnPrimary">@color/white</item>
-
-        <!-- White secondary = white FAB / controls with black content -->
-        <item name="colorSecondary">@color/accent</item>
-        <item name="colorSecondaryVariant">@color/ts_surface_variant</item>
-        <item name="colorOnSecondary">@color/ts_background</item>
-
-        <item name="android:windowBackground">@color/ts_background</item>
-        <item name="colorSurface">@color/ts_surface</item>
-        <item name="colorOnSurface">@color/ts_text_primary</item>
-        <item name="android:navigationBarColor">@color/ts_background</item>
-        <item name="android:textColorPrimary">@color/ts_text_primary</item>
-        <item name="android:textColorSecondary">@color/ts_text_secondary</item>
-
-        <item name="android:statusBarColor" tools:targetApi="l">@color/ts_background</item>
-
-        <item name="actionMenuTextColor">@color/white</item>
-
-        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="tnBackground">#141824</item>
+        <item name="tnSurface">#202638</item>
+        <item name="tnControl">#30374A</item>
+        <item name="tnStroke">#30374A</item>
+        <item name="tnInk">#EDF1F8</item>
+        <item name="tnDim">#B1BACE</item>
+        <item name="tnAccent">#B6D6E0</item>
+        <item name="tnAction">#4E687A</item>
+        <item name="tnSelected">#4D5B69</item>
+        <item name="colorPrimary">?attr/tnBackground</item>
+        <item name="colorPrimaryVariant">?attr/tnBackground</item>
+        <item name="colorOnPrimary">?attr/tnInk</item>
+        <item name="colorSecondary">?attr/tnAccent</item>
+        <item name="colorSecondaryVariant">?attr/tnControl</item>
+        <item name="colorOnSecondary">?attr/tnBackground</item>
+        <item name="colorSurface">?attr/tnSurface</item>
+        <item name="colorOnSurface">?attr/tnInk</item>
+        <item name="colorAccent">?attr/tnAccent</item>
+        <item name="colorControlActivated">?attr/tnAccent</item>
+        <item name="colorControlNormal">?attr/tnDim</item>
+        <item name="android:windowBackground">?attr/tnBackground</item>
+        <item name="android:statusBarColor">?attr/tnBackground</item>
+        <item name="android:navigationBarColor">?attr/tnBackground</item>
+        <item name="android:textColorPrimary">?attr/tnInk</item>
+        <item name="android:textColorSecondary">?attr/tnDim</item>
+        <item name="android:colorAccent">?attr/tnAccent</item>
+        <item name="actionMenuTextColor">?attr/tnInk</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
-
+    <style name="Theme.BlackBoxLight" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="tnBackground">#F7F4EC</item>
+        <item name="tnSurface">#FFFFFF</item>
+        <item name="tnControl">#EDF0F2</item>
+        <item name="tnStroke">#DCE1E4</item>
+        <item name="tnInk">#18213A</item>
+        <item name="tnDim">#526078</item>
+        <item name="tnAccent">#4E687A</item>
+        <item name="tnAction">#E3E7EA</item>
+        <item name="tnSelected">#DCE1E4</item>
+        <item name="colorPrimary">?attr/tnBackground</item>
+        <item name="colorPrimaryVariant">?attr/tnBackground</item>
+        <item name="colorOnPrimary">?attr/tnInk</item>
+        <item name="colorSecondary">?attr/tnAccent</item>
+        <item name="colorSecondaryVariant">?attr/tnControl</item>
+        <item name="colorOnSecondary">?attr/tnBackground</item>
+        <item name="colorSurface">?attr/tnSurface</item>
+        <item name="colorOnSurface">?attr/tnInk</item>
+        <item name="colorAccent">?attr/tnAccent</item>
+        <item name="colorControlActivated">?attr/tnAccent</item>
+        <item name="colorControlNormal">?attr/tnDim</item>
+        <item name="android:windowBackground">?attr/tnBackground</item>
+        <item name="android:statusBarColor">?attr/tnBackground</item>
+        <item name="android:navigationBarColor">?attr/tnBackground</item>
+        <item name="android:textColorPrimary">?attr/tnInk</item>
+        <item name="android:textColorSecondary">?attr/tnDim</item>
+        <item name="android:colorAccent">?attr/tnAccent</item>
+        <item name="actionMenuTextColor">?attr/tnInk</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
     <style name="ToolBarColorStyle" parent="ThemeOverlay.AppCompat.ActionBar">
-        <item name="actionMenuTextColor">@color/white</item>
-        <item name="colorControlNormal">@color/white</item>
-
-        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+        <item name="actionMenuTextColor">?attr/tnInk</item>
+        <item name="colorControlNormal">?attr/tnInk</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
-
     <style name="WelcomeTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@drawable/splash</item>
     </style>
-
 </resources>

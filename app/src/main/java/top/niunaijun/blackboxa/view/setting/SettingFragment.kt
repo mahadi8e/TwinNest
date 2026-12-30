@@ -111,6 +111,10 @@ class SettingFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
+        findPreference<Preference>("appearance_center")?.setOnPreferenceClickListener {
+            startActivity(android.content.Intent(requireContext(), top.niunaijun.blackboxa.appearance.AppearanceActivity::class.java))
+            true
+        }
         findPreference<Preference>("permissions_center")?.setOnPreferenceClickListener {
             startActivity(android.content.Intent(requireContext(), PermissionsActivity::class.java))
             true
