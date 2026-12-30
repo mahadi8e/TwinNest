@@ -9,7 +9,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
-import android.os.Build;
 import android.os.Process;
 import android.util.Log;
 
@@ -35,6 +34,7 @@ import top.niunaijun.blackbox.fake.service.base.ValueMethodProxy;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
 import top.niunaijun.blackbox.utils.Reflector;
 import top.niunaijun.blackbox.utils.Slog;
+import top.niunaijun.blackbox.utils.PermissionTrace;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 import top.niunaijun.blackbox.utils.compat.ParceledListSliceCompat;
 
@@ -81,8 +81,6 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         addMethodHook(new ValueMethodProxy("addOnPermissionsChangeListener", 0));
         addMethodHook(new ValueMethodProxy("removeOnPermissionsChangeListener", 0));
         addMethodHook(new DisableIconLoading());
-        addMethodHook(new SetSplashScreenTheme());
-        addMethodHook(new XiaomiSecurityBypass());
     }
 
     @ProxyMethod("resolveIntent")
@@ -112,14 +110,6 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return resolveInfo;
             }
             return method.invoke(who, args);
-        }
-    }
-
-    @ProxyMethod("setComponentEnabledSetting")
-    public static class SetComponentEnabledSetting extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return 0;
         }
     }
 
@@ -346,15 +336,6 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
-    @ProxyMethod("getInstallerPackageName")
-    public static class GetInstallerPackageName extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            
-            return "com.android.vending";
-        }
-    }
-
     @ProxyMethod("getSharedLibraries")
     public static class GetSharedLibraries extends MethodHook {
         @Override
@@ -396,7 +377,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             SharedPermissionIdentity.mapGuestPackage(args, 0);
             SharedPermissionIdentity.mapGuestPackage(args, 1);
-            return method.invoke(who, args);
+            Object result = method.invoke(who, args);
+            PermissionTrace.query(method.getName(), args, result);
+            return result;
         }
     }
 
@@ -405,7 +388,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             SharedPermissionIdentity.mapPermissionUid(args);
-            return method.invoke(who, args);
+            Object result = method.invoke(who, args);
+            PermissionTrace.query(method.getName(), args, result);
+            return result;
         }
     }
 
@@ -428,153 +413,6 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             
             Slog.d(TAG, "Blocking icon loading to prevent resource errors");
             return null; 
-        }
-    }
-
-    
-    @ProxyMethod("setSplashScreenTheme")
-    public static class SetSplashScreenTheme extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            
-            
-            
-            String packageName = args.length > 0 ? (String) args[0] : "unknown";
-            Slog.d(TAG, "SetSplashScreenTheme: Bypassing UID check for package: " + packageName);
-            
-            
-            boolean isXiaomi = BuildCompat.isMIUI() || 
-                              Build.MANUFACTURER.toLowerCase().contains("xiaomi") ||
-                              Build.BRAND.toLowerCase().contains("xiaomi") ||
-                              Build.DISPLAY.toLowerCase().contains("hyperos");
-                              
-            if (isXiaomi) {
-                Slog.d(TAG, "SetSplashScreenTheme: Detected Xiaomi/HyperOS, using enhanced bypass");
-                
-                return null;
-            }
-            
-            
-            try {
-                return method.invoke(who, args);
-            } catch (SecurityException e) {
-                Slog.w(TAG, "SetSplashScreenTheme: SecurityException caught, bypassing: " + e.getMessage());
-                return null;
-            } catch (Exception e) {
-                
-                if (e.getCause() instanceof SecurityException) {
-                    Slog.w(TAG, "SetSplashScreenTheme: SecurityException (wrapped) caught, bypassing: " + e.getCause().getMessage());
-                    return null;
-                }
-                throw e; 
-            }
-        }
-    }
-
-    
-    public static class XiaomiSecurityBypass extends MethodHook {
-        private static final String[] XIAOMI_SECURITY_METHODS = {
-            "setApplicationEnabledSetting",
-            "setComponentEnabledSetting", 
-            "setInstallLocation",
-            "setInstallerPackageName",
-            "setPackageStoppedState",
-            "setSystemAppState",
-            "setApplicationCategoryHint",
-            "setApplicationHiddenSettingAsUser",
-            "setBlockUninstallForUser",
-            "setDefaultBrowserPackageNameAsUser",
-            "setDistractingPackageRestrictionsAsUser",
-            "setPackagesSuspendedAsUser",
-            "setUpdateAvailable",
-            "setRequiredForSystemUser",
-            "setSystemAppHiddenUntilInstalled",
-            "setHarmfulAppWarningEnabled",
-            "setKeepUninstalledPackages",
-            "verifyIntentFilter",
-            "verifyPendingInstall",
-            "extendVerificationTimeout",
-            "setDefaultHomeActivity",
-            "resetApplicationPreferences",
-            "clearApplicationProfileData",
-            "clearApplicationUserData",
-            "deleteApplicationCacheFiles",
-            "deleteApplicationCacheFilesAsUser",
-            "freeStorageAndNotify",
-            "freeStorage",
-            "movePackage",
-            "movePackageToSd",
-            "movePrimaryStorage"
-        };
-
-        @Override
-        public boolean isEnable() {
-            
-            return BuildCompat.isMIUI() || 
-                   Build.MANUFACTURER.toLowerCase().contains("xiaomi") ||
-                   Build.BRAND.toLowerCase().contains("xiaomi") ||
-                   Build.DISPLAY.toLowerCase().contains("hyperos");
-        }
-
-        @Override
-        public String getMethodName() {
-            return null; 
-        }
-
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            String methodName = method.getName();
-            
-            
-            for (String securityMethod : XIAOMI_SECURITY_METHODS) {
-                if (securityMethod.equals(methodName)) {
-                    Slog.d(TAG, "XiaomiSecurityBypass: Intercepting " + methodName + " on Xiaomi/HyperOS");
-                    
-                    
-                    if (method.getReturnType() == void.class) {
-                        return null;
-                    }
-                    
-                    else if (method.getReturnType() == boolean.class) {
-                        return true;
-                    }
-                    
-                    else if (method.getReturnType() == int.class) {
-                        return 0;
-                    }
-                    
-                    else {
-                        return null;
-                    }
-                }
-            }
-            
-            
-            try {
-                return method.invoke(who, args);
-            } catch (SecurityException e) {
-                Slog.w(TAG, "XiaomiSecurityBypass: SecurityException in " + methodName + ", bypassing: " + e.getMessage());
-                
-                if (method.getReturnType() == boolean.class) {
-                    return false;
-                } else if (method.getReturnType() == int.class) {
-                    return -1;
-                } else {
-                    return null;
-                }
-            } catch (Exception e) {
-                if (e.getCause() instanceof SecurityException) {
-                    Slog.w(TAG, "XiaomiSecurityBypass: SecurityException (wrapped) in " + methodName + ", bypassing: " + e.getCause().getMessage());
-                    if (method.getReturnType() == boolean.class) {
-                        return false;
-                    } else if (method.getReturnType() == int.class) {
-                        return -1;
-                    } else {
-                        return null;
-                    }
-                }
-                throw e;
-            }
         }
     }
 }

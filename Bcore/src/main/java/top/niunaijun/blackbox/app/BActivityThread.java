@@ -40,6 +40,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import black.android.app.ActivityThreadAppBindDataContext;
 import black.android.app.BRActivity;
@@ -331,23 +332,32 @@ public class BActivityThread extends IBActivityThread.Stub {
     }
 
     public void bindApplication(final String packageName, final String processName) {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            final ConditionVariable conditionVariable = new ConditionVariable();
-            BlackBoxCore.get().getHandler().post(() -> {
-                
-                Object bindData = createBindApplicationData(packageName, processName);
-                handleBindApplication(packageName, processName);
-                conditionVariable.open();
-            });
-            conditionVariable.block();
-        } else {
-            
-            Object bindData = createBindApplicationData(packageName, processName);
+        if (Looper.myLooper() == Looper.getMainLooper()) {
             handleBindApplication(packageName, processName);
+            return;
         }
+        final ConditionVariable completed = new ConditionVariable();
+        final AtomicReference<Throwable> failure = new AtomicReference<>();
+        boolean posted = BlackBoxCore.get().getHandler().post(() -> {
+            try {
+                handleBindApplication(packageName, processName);
+            } catch (Throwable t) {
+                failure.set(t);
+            } finally {
+                // On failed initialization the Binder caller must not hang forever.
+                completed.open();
+            }
+        });
+        if (!posted) {
+            throw new IllegalStateException("Guest main looper is shutting down");
+        }
+        completed.block();
+        Throwable error = failure.get();
+        if (error instanceof Error) throw (Error) error;
+        if (error instanceof RuntimeException) throw (RuntimeException) error;
+        if (error != null) throw new IllegalStateException("Guest initialization failed", error);
     }
-    
-    
+
     private Object createBindApplicationData(String packageName, String processName) {
         try {
             

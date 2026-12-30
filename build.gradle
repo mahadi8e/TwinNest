@@ -6,7 +6,8 @@ plugins {
 
 ext {
     compileSdkVersion = 35
-    targetSdkVersion = 28
+    // Opt-in migration experiment ONLY; keep the current production target.
+    targetSdkVersion = project.providers.gradleProperty("twinnestModernPermissionTrial").orNull == "true" ? 33 : 28
 
     minSdk = 24
     // Permission and UI regression test build; preserve the existing signing configuration.

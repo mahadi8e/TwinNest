@@ -20,6 +20,7 @@ import top.niunaijun.blackbox.fake.provider.FileProviderHandler;
 import top.niunaijun.blackbox.utils.ComponentUtils;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
 import top.niunaijun.blackbox.utils.Slog;
+import top.niunaijun.blackbox.utils.PermissionTrace;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 import top.niunaijun.blackbox.utils.compat.StartActivityCompat;
 
@@ -36,13 +37,22 @@ public class ActivityManagerCommonProxy {
             MethodParameterUtils.replaceFirstAppPkg(args);
             Intent intent = getIntent(args);
             Slog.d(TAG, "Hook in : " + intent);
-            assert intent != null;
+            if (intent == null) return method.invoke(who, args);
             
             
             // The permission controller belongs to Android, never to a Space.
             // Preserve its real result token and requested permissions.
             if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())) {
-                return method.invoke(who, args);
+                PermissionTrace.request(intent, StartActivityCompat.getResultTo(args), StartActivityCompat.getRequestCode(args));
+                try {
+                    Object result = method.invoke(who, args);
+                    android.util.Log.i(PermissionTrace.TAG, "controller launch result=" + result);
+                    return result;
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    Throwable cause = e.getCause() != null ? e.getCause() : e;
+                    android.util.Log.w(PermissionTrace.TAG, "controller launch failed: " + cause.getClass().getSimpleName());
+                    throw cause;
+                }
             }
             // Settings for the current guest must operate on the real shared host.
             // Notification settings use a package extra rather than a package URI.

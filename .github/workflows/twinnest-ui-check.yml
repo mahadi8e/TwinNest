@@ -10,6 +10,7 @@ on:
       - 'tools/check-twinnest-appearance.py'
       - 'tools/check_twinnest_motion.py'
       - 'tools/check_shared_permissions.py'
+      - 'tools/check_runtime_repair.py'
       - 'build.gradle'
       - '.github/workflows/twinnest-ui-check.yml'
 
@@ -34,6 +35,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Check Android runtime compatibility helpers
+        run: python3 tools/check_runtime_repair.py
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -45,3 +48,5 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleDebug --stacktrace
+      - name: Compile modern permission debug trial (no release)
+        run: ./gradlew :app:assembleDebug -PtwinnestModernPermissionTrial=true --stacktrace

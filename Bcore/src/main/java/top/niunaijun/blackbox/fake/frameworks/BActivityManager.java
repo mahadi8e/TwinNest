@@ -227,15 +227,9 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         }
     }
 
-    public void stopServiceToken(ComponentName componentName, IBinder token, int userId) {
-        try {
-            IBActivityManagerService service = getService();
-            if (service != null) {
-                service.stopServiceToken(componentName, token, userId);
-            }
-        } catch (RemoteException e) {
-            e.printStackTrace();
-        }
+    public boolean stopServiceToken(ComponentName componentName, IBinder token, int startId, int userId) throws RemoteException {
+        IBActivityManagerService service = getService();
+        return service != null && service.stopServiceToken(componentName, token, startId, userId);
     }
 
     public void onStartCommand(Intent proxyIntent, int userId) {

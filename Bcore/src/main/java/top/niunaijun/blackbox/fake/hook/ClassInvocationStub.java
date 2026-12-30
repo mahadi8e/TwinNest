@@ -117,8 +117,8 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
         if (methodHook == null || !methodHook.isEnable()) {
             try {
                 return method.invoke(mBase, args);
-            } catch (Throwable e) {
-                throw e.getCause();
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause() != null ? e.getCause() : e;
             }
         }
 

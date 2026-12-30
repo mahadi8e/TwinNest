@@ -11,6 +11,7 @@ import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.service.base.ValueMethodProxy;
 import top.niunaijun.blackbox.utils.Reflector;
+import top.niunaijun.blackbox.utils.PermissionTrace;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
@@ -73,7 +74,9 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
                 SharedPermissionIdentity.mapGuestPackage(args, 0);
                 SharedPermissionIdentity.mapGuestPackage(args, 1);
             }
-            return method.invoke(who, args);
+            Object result = method.invoke(who, args);
+            PermissionTrace.query(name, args, result);
+            return result;
         }
     }
 

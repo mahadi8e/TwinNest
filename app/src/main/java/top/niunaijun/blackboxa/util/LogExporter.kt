@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import top.niunaijun.blackboxa.BuildConfig
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.ArrayDeque
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -24,7 +25,8 @@ object LogExporter {
     private const val TAG = "LogExporter"
 
     private const val MAX_LOG_LINES = 800
-    private const val MAX_CRASH_LINES = 150
+    private const val MAX_CRASH_LINES = 400
+    private const val MAX_PERMISSION_LINES = 200
 
     /**
      * TwinSpace, 2026-11-29: wall-clock time when this process
@@ -133,10 +135,12 @@ object LogExporter {
         return try {
             val lines = readLogLines()
             val crashLines = readCrashLines()
+            val permissionLines = readPermissionLines()
             // Mark each line with its virtual process name when known.
-            val pidMap = buildPidMap(context, lines + crashLines)
+            val pidMap = buildPidMap(context, lines + crashLines + permissionLines)
             val annotatedLines = lines.map { annotateLine(it, pidMap) }
             val annotatedCrashLines = crashLines.map { annotateLine(it, pidMap) }
+            val annotatedPermissionLines = permissionLines.map { annotateLine(it, pidMap) }
             val dir = File(context.cacheDir, "twinspace-logs").apply { mkdirs() }
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
             val file = File(dir, "twinspace-log-$stamp.txt")
@@ -145,7 +149,7 @@ object LogExporter {
                 .append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
                 .append("\nTwinSpace ").append(BuildConfig.VERSION_NAME)
                 .append(" (").append(BuildConfig.VERSION_CODE).append(")")
-                .append("\nTags: *:W, TS_BOOT:D, TS_ACCT:D (all tags W+, TS_BOOT/TS_ACCT at D); only lines newer than app start; [process] appended when known\n")
+                .append("\nTags: *:W, TS_BOOT:D, TS_ACCT:D (all tags W+, TS_BOOT/TS_ACCT at D, separate TS_PERM at I); only lines newer than app start; [process] appended when known\n")
             if (lines.isEmpty()) {
                 header.append("No log lines were captured — ")
                     .append("the log buffer may have been cleared, or the app ")
@@ -160,6 +164,12 @@ object LogExporter {
             // in the TS_BOOT / TS_ACCT lines above, so without this
             // section a guest that dies before handleBindApplication
             // leaves no clue why it died.
+            body.append("\n\n--------- permission diagnostics (Android decisions)\n")
+            if (annotatedPermissionLines.isEmpty()) {
+                body.append("No permission trace captured.\n")
+            } else {
+                body.append(annotatedPermissionLines.joinToString("\n"))
+            }
             body.append("\n\n--------- beginning of crash\n")
             if (annotatedCrashLines.isEmpty()) {
                 body.append("No crash-buffer lines were captured.\n")
@@ -311,6 +321,27 @@ object LogExporter {
      * of times. Only the most recent crashes matter, and capping
      * keeps the exported file small enough to upload.
      */
+    private fun readPermissionLines(): List<String> {
+        val out = ArrayDeque<String>()
+        try {
+            val proc = Runtime.getRuntime().exec(
+                arrayOf("logcat", "-d", "-b", "main", "-v", "time", "TS_PERM:I", "*:S")
+            )
+            proc.inputStream.bufferedReader().useLines { seq ->
+                seq.forEach { line ->
+                    if (line.isNotBlank() && isNewerThanAppStart(line)) {
+                        if (out.size >= MAX_PERMISSION_LINES) out.removeFirst()
+                        out.addLast(line)
+                    }
+                }
+            }
+            proc.waitFor()
+        } catch (e: Exception) {
+            Log.e(TAG, "permission logcat failed: ${e.message}")
+        }
+        return out.toList()
+    }
+
     private fun readCrashLines(): List<String> {
         val out = ArrayList<String>()
         try {

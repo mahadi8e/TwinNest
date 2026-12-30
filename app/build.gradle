@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.jetbrains.kotlin.android)
 }
 
+def modernPermissionTrial = project.providers.gradleProperty("twinnestModernPermissionTrial").orNull == "true"
+
 android {
 
     namespace 'top.niunaijun.blackboxa'
@@ -160,3 +162,12 @@ dependencies {
 
 }
 
+
+// The modern-permission target is a debug-only compatibility experiment.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variantBuilder ->
+        if (modernPermissionTrial) {
+            variantBuilder.enable = false
+        }
+    }
+}

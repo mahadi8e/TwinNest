@@ -6,8 +6,9 @@ import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 
 import top.niunaijun.blackbox.BlackBoxCore;
@@ -23,7 +24,7 @@ public class AppServiceDispatcher {
 
     private static final AppServiceDispatcher sServiceDispatcher = new AppServiceDispatcher();
 
-    private Map<Intent.FilterComparison, ServiceRecord> mService = new HashMap<>();
+    private Map<Intent.FilterComparison, ServiceRecord> mService = new ConcurrentHashMap<>();
 
     public static AppServiceDispatcher get() {
         return sServiceDispatcher;
@@ -41,7 +42,6 @@ public class AppServiceDispatcher {
             return null;
         }
 
-        android.util.Log.e("TS_BOOT", "AppServiceDispatcher.onBind service=" + serviceInfo.name + " pkg=" + serviceInfo.packageName);
 
         Service service = getOrCreateService(serviceRecord);
         if (service == null) {
@@ -58,20 +58,18 @@ public class AppServiceDispatcher {
                 service.onRebind(intent);
                 record.setRebind(false);
             }
-            android.util.Log.e("TS_BOOT", "AppServiceDispatcher.onBind onBind returned cached binder service=" + serviceInfo.name);
             return record.getBinder(intent);
         }
 
         try {
             IBinder iBinder = service.onBind(intent);
-            android.util.Log.e("TS_BOOT", "AppServiceDispatcher.onBind onBind returned " + (iBinder == null ? "NULL" : "binder") + " service=" + serviceInfo.name);
+            if (iBinder == null) android.util.Log.w("TS_BOOT", "Service returned null binder: " + serviceInfo.name);
             if (iBinder != null) {
                 record.addBinder(intent, iBinder);
             }
             return iBinder;
         } catch (Throwable e) {
             android.util.Log.e("TS_BOOT", "AppServiceDispatcher.onBind onBind THREW service=" + serviceInfo.name, e);
-            e.printStackTrace();
         }
         return null;
     }
@@ -101,15 +99,16 @@ public class AppServiceDispatcher {
 
     public void onDestroy() {
         if (mService.size() > 0) {
-            for (ServiceRecord record : mService.values()) {
+            for (Map.Entry<Intent.FilterComparison, ServiceRecord> entry : mService.entrySet()) {
+                ServiceRecord record = entry.getValue();
+                if (!mService.remove(entry.getKey(), record)) continue;
                 try {
                     record.getService().onDestroy();
                 } catch (Throwable e) {
-                    e.printStackTrace();
+                    android.util.Log.e("TS_BOOT", "Service destroy failed", e);
                 }
             }
         }
-        mService.clear();
 
     }
 
@@ -164,25 +163,34 @@ public class AppServiceDispatcher {
             if (unbindRecord == null)
                 return false;
 
-            Service service = getOrCreateService(stubRecord);
-            if (service == null)
-                return false;
-
-            stubRecord.mServiceIntent.setExtrasClassLoader(service.getClassLoader());
-
             ServiceRecord record = findRecord(intent);
+            if (record == null || record.getService() == null) return false;
+            Service service = record.getService();
+            intent.setExtrasClassLoader(service.getClassLoader());
 
-            boolean destroy = unbindRecord.getStartId() == 0;
-            if (destroy || record.decreaseConnectionCount(intent)) {
-                boolean b = service.onUnbind(intent);
-                if (destroy) {
-                    service.onDestroy();
-                    BlackBoxCore.getBActivityManager().onServiceDestroy(proxyIntent, BlackBoxCore.getUserId());
-                    mService.remove(new Intent.FilterComparison(intent));
-                }
-                record.setRebind(true);
+            record.decreaseConnectionCount(intent);
+            boolean lastConnection = unbindRecord.getBindCount() <= 0;
+            if (!lastConnection) return false;
 
+            boolean rebind = false;
+            try {
+                rebind = service.onUnbind(intent);
+            } catch (Throwable e) {
+                android.util.Log.e("TS_BOOT", "Service onUnbind failed", e);
             }
+            if (unbindRecord.getStartId() == 0) {
+                if (mService.remove(new Intent.FilterComparison(intent), record)) {
+                    try {
+                        service.onDestroy();
+                    } finally {
+                        BlackBoxCore.getBActivityManager().onServiceDestroy(proxyIntent, stubRecord.mUserId);
+                    }
+                }
+                return false;
+            }
+            record.setRebind(rebind);
+            if (!rebind) record.clearBinder(intent);
+            return false; // a new proxy binding is dispatched by onBind
         } catch (Throwable e) {
             e.printStackTrace();
         }
@@ -198,23 +206,24 @@ public class AppServiceDispatcher {
     }
 
     public void stopService(Intent intent) {
-        if (intent == null)
-            return;
-        ServiceRecord record = findRecord(intent);
-        if (record == null)
-            return;
-        if (record.getService() != null) {
-            boolean destroy = record.getStartId() > 0;
+        if (intent == null) return;
+        // Binder stop requests can arrive off-thread. Look up, remove and
+        // destroy the same record on the guest main thread, in that order.
+        Intent target = new Intent(intent);
+        Runnable stop = () -> {
+            ServiceRecord record = findRecord(target);
+            if (record == null || record.getService() == null || record.getStartId() <= 0) return;
+            if (!mService.remove(new Intent.FilterComparison(target), record)) return;
             try {
-                if (destroy) {
-                    mHandler.post(() -> record.getService().onDestroy());
-                    BlackBoxCore.getBActivityManager().onServiceDestroy(intent, BlackBoxCore.getUserId());
-                    mService.remove(new Intent.FilterComparison(intent));
-                }
+                record.getService().onDestroy();
             } catch (Throwable e) {
-                e.printStackTrace();
+                android.util.Log.e("TS_BOOT", "Service stop failed", e);
+            } finally {
+                BlackBoxCore.getBActivityManager().onServiceDestroy(target, BlackBoxCore.getUserId());
             }
-        }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) stop.run();
+        else mHandler.post(stop);
     }
 
     private ServiceRecord findRecord(Intent intent) {
