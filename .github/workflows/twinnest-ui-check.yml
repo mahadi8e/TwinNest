@@ -8,6 +8,8 @@ on:
       - 'Bcore/**'
       - 'tools/check_permissions.py'
       - 'tools/check-twinnest-appearance.py'
+      - 'tools/check_twinnest_motion.py'
+      - 'tools/check_shared_permissions.py'
       - 'build.gradle'
       - '.github/workflows/twinnest-ui-check.yml'
 
@@ -24,6 +26,10 @@ jobs:
         run: python3 tools/check_permissions.py
       - name: Check appearance palettes and launcher entries
         run: python3 tools/check-twinnest-appearance.py
+      - name: Check scoped loading and motion
+        run: python3 tools/check_twinnest_motion.py
+      - name: Check shared permission source
+        run: python3 tools/check_shared_permissions.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

@@ -3,6 +3,7 @@ package top.niunaijun.blackboxa.view.fake
 import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
+import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -38,6 +39,7 @@ class FakeManagerActivity : BaseActivity() {
         setContentView(viewBinding.root)
 
         initToolbar(viewBinding.toolbarLayout.toolbar, R.string.fake_location, true)
+        viewBinding.sectionTabs.visibility = View.GONE
 
         mAdapter = RVAdapter<FakeLocationBean>(this,FakeLocationAdapter()).bind(viewBinding.recyclerView)
             .setItemClickListener { _, data, _ ->
@@ -103,17 +105,15 @@ class FakeManagerActivity : BaseActivity() {
                 this.appList = it
                 viewBinding.searchView.setQuery("", false)
                 filterApp("")
-                if (it.isNotEmpty()) {
-                    viewBinding.stateView.showContent()
-                } else {
-                    viewBinding.stateView.showEmpty()
-                }
+                viewBinding.pickerLoading.visibility = View.GONE
+                viewBinding.pickerEmpty.visibility = if (it.isEmpty()) View.VISIBLE else View.GONE
             }
         }
     }
 
     private fun loadAppList() {
-        viewBinding.stateView.showLoading()
+        viewBinding.pickerLoading.visibility = View.VISIBLE
+        viewBinding.pickerEmpty.visibility = View.GONE
         viewModel.getInstallAppList(currentUserID())
     }
 
