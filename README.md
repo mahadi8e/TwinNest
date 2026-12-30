@@ -1,16 +1,34 @@
 <div align="center">
-  <img src="docs/twinnest-logo.svg" width="92" height="92" alt="TwinNest logo">
+  <img src="docs/twinnest-logo.svg" width="100" height="100" alt="TwinNest logo">
   <h1>TwinNest</h1>
-  <p>Organize and run Android app copies in separate Spaces.</p>
-  <p><b>4.0.8 test build</b> · Android 7.0+ · ARM64 / ARMv7</p>
-  <p><a href="https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52590624879"><b>⬇ Download APK</b></a></p>
+  <p>Run your Android app copies in separate Spaces.</p>
+  <a href="https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468/artifacts/18219342123"><img src="https://img.shields.io/badge/Download_APK-4E687A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download signed TwinNest APK ZIP"></a>
+  <p><strong>v4.0.9</strong> · Test build · Android 7.0+ · Signed APK</p>
+  <p><a href="#install-or-update">Install guide</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468">Build</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/tree/00e2fdf6017e2deb37d33f9f3b5c9a4a906e0a81">Source</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/issues">Issues</a></p>
 </div>
 
-## Install
+## Install or update
 
-Open the download page, select **TwinSpace-release-apk** under Artifacts, extract the ZIP and install the APK. GitHub sign-in may be required.
+1. [Download TwinNest 4.0.9](https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468/artifacts/18219342123) (signed APK in a ZIP; GitHub sign-in may be required).
+2. Extract the ZIP and open the APK on your Android phone.
+3. If you already use the matching signed TwinNest build, choose **Update**. Keep a backup of important clone data.
 
-- **Permissions:** Settings → Permissions
-- **Source:** [TwinNest 4.0.8 branch](https://github.com/mahadi8e/twinspace-app-cloner/tree/codex/twinnest-ui-port)
+## Features
 
-This is a test build, not a stable release. The virtual engine is derived from BlackBox. Real-device cloning and sign-in compatibility still require testing.
+- Separate Spaces for app copies, with a shared Android permission manager.
+- Customizable themes, app icon options and animated navigation.
+- In-place loading for the affected Space or page section.
+
+> **Test build:** Debug and signed release builds passed. Real-device compatibility, cloned app permissions and sign-in still need testing. Some Android apps may not work in the virtual engine.
+
+<details>
+<summary>Verify the download</summary>
+
+- Build: [GitHub Actions #103](https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468)
+- Package: `com.twinspace.cloner`
+- Signer SHA-256: `b0e6456f2dec9e4ef1b24f31b7ace73afb6a165129d322abb25a703488f32881`
+- Actions artifact expiry: 30 March 2027.
+
+</details>
+
+TwinNest uses a virtualization engine derived from BlackBox/TwinSpace. See the repository's license and upstream notices.
