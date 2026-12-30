@@ -385,6 +385,7 @@ class MainActivity : LoadingActivity(), SpacesAdapter.Callbacks {
         viewBinding.spacesPanel.visibility = if (index == 1) View.VISIBLE else View.GONE
         viewBinding.settingsPanel.visibility = if (index == 2) View.VISIBLE else View.GONE
         viewBinding.homeSearch.visibility = if (index == 0) View.VISIBLE else View.GONE
+        viewBinding.homeMenu.visibility = if (index == 2) View.GONE else View.VISIBLE
         viewBinding.fab.visibility = if (index == 2) View.GONE else View.VISIBLE
         viewBinding.headerTitle.setText(when (index) { 1 -> R.string.tn_spaces; 2 -> R.string.tn_settings; else -> R.string.tn_app_name })
         // Home and Settings use a text-only header; Spaces retains its original logo.
