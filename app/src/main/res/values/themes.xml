@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.BlackBox" parent="Theme.MaterialComponents.NoActionBar">
         <item name="android:windowAnimationStyle">@style/TwinNestActivityMotion</item>
         <item name="tnBackground">#141824</item>
@@ -88,6 +88,14 @@
         <item name="android:forceDarkAllowed">false</item>
     </style>
     <style name="WelcomeTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <!-- Resolve launch colors before TwinNest loads its saved appearance. -->
+        <item name="tnBackground">#141824</item>
         <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#141824</item>
+        <item name="android:statusBarColor">#141824</item>
+        <item name="android:navigationBarColor">#141824</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>
