@@ -146,7 +146,7 @@ class PermissionsFragment : PreferenceFragmentCompat() {
         if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName) else details()
 
-    private data class PermissionRow(val name: String, val label: String, val status: String, val intent: Intent? = null)
+    private data class PermissionRow(val name: String, val label: String, val status: String, val intent: Intent)
 
     // Only real permission controls are eligible for the priority section.
     private val importantPermissions = linkedMapOf(
