@@ -22,4 +22,10 @@ assert "uid == BActivityThread.getBUid() || uid == Process.myUid()" in identity
 assert "guest.equals(name)" in identity and "!guest.equals(BlackBoxCore.getHostPkg())" in identity
 assert 'android.content.pm.action.REQUEST_PERMISSIONS' in activity
 assert activity.index('android.content.pm.action.REQUEST_PERMISSIONS') < activity.index('resolveActivity(')
+assert 'new SharedPermissionQuery("checkUidPermission")' in permission
+assert '@ProxyMethod("checkUidPermission")' in pm
+assert "mapPermissionUid(args)" in pm and "mapPermissionUid(args)" in permission
+assert "hostNameWithGuestUid" in identity
+assert "Settings.EXTRA_APP_PACKAGE" in activity and "redirectOwnPermissionSettings(intent)" in activity
+assert 'if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction()))' in activity
 print("PASS: shared permission source regression checks (not a device test)")
