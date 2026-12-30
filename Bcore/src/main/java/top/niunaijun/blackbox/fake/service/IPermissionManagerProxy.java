@@ -47,6 +47,7 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
         addMethodHook(new ValueMethodProxy("removeOnPermissionsChangeListener", 0));
         addMethodHook(new ValueMethodProxy("checkDeviceIdentifierAccess", false));
         addMethodHook(new SharedPermissionQuery("checkPermission"));
+        addMethodHook(new SharedPermissionQuery("checkUidPermission"));
         addMethodHook(new SharedPermissionQuery("shouldShowRequestPermissionRationale"));
         addMethodHook(new SharedPermissionQuery("getPermissionFlags"));
         if (BuildCompat.isOreo()) {
@@ -66,8 +67,12 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
         public String getMethodName() { return name; }
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            SharedPermissionIdentity.mapGuestPackage(args, 0);
-            SharedPermissionIdentity.mapGuestPackage(args, 1);
+            if ("checkUidPermission".equals(name)) {
+                SharedPermissionIdentity.mapPermissionUid(args);
+            } else {
+                SharedPermissionIdentity.mapGuestPackage(args, 0);
+                SharedPermissionIdentity.mapGuestPackage(args, 1);
+            }
             return method.invoke(who, args);
         }
     }
