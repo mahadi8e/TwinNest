@@ -59,7 +59,7 @@
     <string name="other">Others</string>
     <string name="daemon_enable">Daemon</string>
     <string name="use_vpn_network">Use VPN Network</string>
-    <string name="use_vpn_network_summary">USA VPN (WireGuard) for cloned apps — USA IP and California location. Only clones use it, never other apps.</string>
+    <string name="use_vpn_network_summary">Route TwinNest and its clones through the configured WireGuard VPN. Location is set separately.</string>
     <string name="vpn_config">VPN config (WireGuard)</string>
     <string name="vpn_config_summary">Paste your free Proton VPN USA WireGuard (.conf) file — the VPN cannot connect without it</string>
     <string name="vpn_config_set">WireGuard config saved — USA server ready</string>
@@ -134,5 +134,8 @@
     <string name="tn_permissions_back">Back</string>
     <string name="tn_move_earlier">Move earlier</string>
     <string name="tn_move_later">Move later</string>
+    <string name="tn_settings_network_category">Network &amp; location</string>
+    <string name="tn_settings_runtime_category">Clone runtime &amp; compatibility</string>
+    <string name="tn_settings_diagnostics_category">Diagnostics</string>
 </resources>
 
