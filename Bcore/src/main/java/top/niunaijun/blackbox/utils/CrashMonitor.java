@@ -141,10 +141,20 @@ public class CrashMonitor {
     private static void installGlobalCrashHandlers() {
         try {
             
-            Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
-                @Override
-                public void uncaughtException(Thread thread, Throwable throwable) {
+            final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                try {
+                    // Preserve the real stack, even if local file recording fails.
+                    android.util.Log.e(TAG, "Uncaught exception", throwable);
                     handleCrash("JavaException", thread, throwable);
+                } finally {
+                    if (previous != null) {
+                        previous.uncaughtException(thread, throwable);
+                    } else {
+                        // Android normally supplies a fatal handler. Never leave
+                        // a dead main thread pretending to be a healthy process.
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }
                 }
             });
             
@@ -281,19 +291,8 @@ public class CrashMonitor {
             sCrashHistory.put(crashKey, crashInfo);
             
             
-            boolean recovered = attemptCrashRecovery(crashInfo);
-            
-            if (recovered) {
-                sRecoveredCrashes.incrementAndGet();
-                crashInfo = new CrashInfo(crashInfo.crashType, crashInfo.packageName, 
-                                        crashInfo.errorMessage, crashInfo.stackTrace, true);
-                sCrashHistory.put(crashKey, crashInfo);
-                Slog.d(TAG, "Crash successfully recovered");
-            } else {
-                Slog.w(TAG, "Crash recovery failed");
-            }
-            
-            
+            // An uncaught exception cannot resume the terminated thread.
+            // Do not report a no-op recovery as success or mutate guest data.
             writeCrashLog(crashInfo);
             
         } catch (Exception e) {

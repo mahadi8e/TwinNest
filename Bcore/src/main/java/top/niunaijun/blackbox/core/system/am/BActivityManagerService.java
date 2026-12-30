@@ -312,10 +312,10 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
-    public void stopServiceToken(ComponentName className, IBinder token, int userId) throws RemoteException {
+    public boolean stopServiceToken(ComponentName className, IBinder token, int startId, int userId) throws RemoteException {
         UserSpace userSpace = getOrCreateSpaceLocked(userId);
         synchronized (userSpace.mActiveServices) {
-            userSpace.mActiveServices.stopServiceToken(className, token, userId);
+            return userSpace.mActiveServices.stopServiceToken(className, token, startId, userId);
         }
     }
 

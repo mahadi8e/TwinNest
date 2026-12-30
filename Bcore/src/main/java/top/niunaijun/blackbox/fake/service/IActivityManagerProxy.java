@@ -13,6 +13,7 @@ import android.os.IInterface;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Objects;
 
@@ -48,6 +49,7 @@ import top.niunaijun.blackbox.utils.MethodParameterUtils;
 import top.niunaijun.blackbox.utils.Reflector;
 import top.niunaijun.blackbox.utils.compat.ActivityManagerCompat;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
+import top.niunaijun.blackbox.utils.compat.BindFlagCompat;
 import top.niunaijun.blackbox.utils.compat.ParceledListSliceCompat;
 import top.niunaijun.blackbox.utils.compat.TaskDescriptionCompat;
 import top.niunaijun.blackbox.utils.Slog;
@@ -98,34 +100,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-        // Keep Android's permission decisions and propagate denials without retrying.
-        String name = method.getName();
-        if (name.startsWith("check") || name.startsWith("grant") || name.startsWith("revoke")
-                || name.equals("getCurrentUser")) {
-            return super.invoke(proxy, method, args);
-        }
+        // Preserve real system errors and results; never retry a possibly
+        // side-effecting Binder call or synthesize success on denial.
         try {
             return super.invoke(proxy, method, args);
-        } catch (SecurityException e) {
-            
-            String methodName = method.getName();
-            Slog.w(TAG, "ActivityManager invoke: SecurityException in " + methodName + ", returning safe default", e);
-            
-            
-            if (methodName.startsWith("set") || methodName.startsWith("update")) {
-                return null; 
-            } else if (methodName.startsWith("get") || methodName.startsWith("query")) {
-                return null; 
-            } else if (methodName.startsWith("start") || methodName.startsWith("bind")) {
-                return false; 
-            } else if (methodName.startsWith("stop") || methodName.startsWith("unbind")) {
-                return true; 
-            } else {
-                return null; 
-            }
-        } catch (Exception e) {
-            Slog.e(TAG, "ActivityManager invoke: Unexpected error in " + method.getName(), e);
-            return super.invoke(proxy, method, args);
+        } catch (InvocationTargetException e) {
+            throw e.getCause() != null ? e.getCause() : e;
         }
     }
 
@@ -248,31 +228,15 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public static class StopService extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            try {
-                Intent intent = (Intent) args[1];
-                String resolvedType = (String) args[2];
-                
-                                        
-                        if (intent != null && intent.getComponent() != null) {
-                            String servicePackage = intent.getComponent().getPackageName();
-                            String currentPackage = BActivityThread.getAppPackageName();
-
-                            
-                            if (!servicePackage.equals(currentPackage)) {
-                                Slog.w(TAG, "StopService: Attempting to stop service from different package: " +
-                                        servicePackage + " (current: " + currentPackage + "), returning false");
-                                return false;
-                            }
-                        }
-                
-                return BlackBoxCore.getBActivityManager().stopService(intent, resolvedType, BActivityThread.getUserId());
-            } catch (SecurityException e) {
-                Slog.w(TAG, "StopService: SecurityException caught, returning false", e);
-                return false;
-            } catch (Exception e) {
-                Slog.e(TAG, "StopService: Error stopping service", e);
-                return false;
-            }
+            Intent intent = (Intent) args[1];
+            String resolvedType = (String) args[2];
+            if (intent == null) return method.invoke(who, args);
+            ResolveInfo resolved = BlackBoxCore.getBPackageManager().resolveService(intent, 0,
+                    resolvedType, BActivityThread.getUserId());
+            if (resolved == null) return method.invoke(who, args);
+            String current = BActivityThread.getAppPackageName();
+            if (!resolved.serviceInfo.packageName.equals(current)) return 0;
+            return BlackBoxCore.getBActivityManager().stopService(intent, resolvedType, BActivityThread.getUserId());
         }
     }
 
@@ -280,62 +244,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public static class StopServiceToken extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            try {
-                ComponentName componentName = (ComponentName) args[0];
-                IBinder token = (IBinder) args[1];
-                
-                                        
-                        if (componentName != null) {
-                            String servicePackage = componentName.getPackageName();
-                            String currentPackage = BActivityThread.getAppPackageName();
-
-                            
-                            if (!servicePackage.equals(currentPackage)) {
-                                Slog.w(TAG, "StopServiceToken: Attempting to stop service from different package: " +
-                                        servicePackage + " (current: " + currentPackage + "), returning true");
-                                return true;
-                            }
-                        }
-                
-                BlackBoxCore.getBActivityManager().stopServiceToken(componentName, token, BActivityThread.getUserId());
-                return true;
-            } catch (SecurityException e) {
-                Slog.w(TAG, "StopServiceToken: SecurityException caught, returning true", e);
-                return true;
-            } catch (Exception e) {
-                Slog.e(TAG, "StopServiceToken: Error stopping service token", e);
-                return true;
-            }
-        }
-    }
-
-    @ProxyMethod("setActivityLocusContext")
-    public static class SetActivityLocusContext extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            try {
-                                        
-                        if (args != null && args.length >= 2) {
-                            String targetPackage = (String) args[1];
-                            String currentPackage = BActivityThread.getAppPackageName();
-
-                            
-                            if (targetPackage != null && !targetPackage.equals(currentPackage)) {
-                                Slog.w(TAG, "SetActivityLocusContext: Attempting to set locus context for different package: " +
-                                        targetPackage + " (current: " + currentPackage + "), returning success");
-                                return null; 
-                            }
-                        }
-                
-                
-                return method.invoke(who, args);
-            } catch (SecurityException e) {
-                Slog.w(TAG, "SetActivityLocusContext: SecurityException caught, returning success", e);
-                return null; 
-            } catch (Exception e) {
-                Slog.e(TAG, "SetActivityLocusContext: Error setting locus context", e);
-                return null; 
-            }
+            ComponentName component = (ComponentName) args[0];
+            IBinder token = (IBinder) args[1];
+            int startId = (Integer) args[2];
+            if (component == null || token == null) return false;
+            if (!component.getPackageName().equals(BActivityThread.getAppPackageName())) return false;
+            return BlackBoxCore.getBActivityManager().stopServiceToken(component, token, startId, BActivityThread.getUserId());
         }
     }
 
@@ -360,13 +274,11 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             // resolve the service, the virtual bind is skipped entirely
             // and the real AMS bind runs instead -- which would explain
             // a bind that returns ok=true but never connects.
-            android.util.Log.e("TS_BOOT", "BindServiceCommon intent=" + intent.getComponent() + " resolveService=" + (resolveInfo != null ? resolveInfo.serviceInfo.name : "NULL") + " user=" + userId);
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
                 Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
                         connection == null ? null : connection.asBinder(),
                         resolvedType,
                         userId);
-                android.util.Log.e("TS_BOOT", "BindServiceCommon virtual bindService returned proxyIntent=" + (proxyIntent != null ? proxyIntent.getComponent() : "NULL") + " for " + intent.getComponent());
                 if (connection != null) {
                     if (intent.getComponent() == null && resolveInfo != null) {
                         intent.setComponent(new ComponentName(resolveInfo.serviceInfo.packageName, resolveInfo.serviceInfo.name));
@@ -385,9 +297,10 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     proxyIntent.getComponent().getPackageName().equals(BlackBoxCore.getHostPkg())){
                     int flagsIndex = getFlagsIndex(args);
                     if (flagsIndex >= 0) {
-                        int flags = MethodParameterUtils.toInt(args[flagsIndex]);
-                        flags &= ~Context.BIND_EXTERNAL_SERVICE;
-                        args[flagsIndex] = flags;
+                        // Android's newer Binder interfaces use long flags. Preserve
+                        // the boxed argument type and all flags outside this bit.
+                        args[flagsIndex] = BindFlagCompat.clearExternalService(
+                                args[flagsIndex], Context.BIND_EXTERNAL_SERVICE);
                     }
                 }
                 args[callingPackageIndex] = BlackBoxCore.getHostPkg();
@@ -398,9 +311,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                 }
             }
             return method.invoke(who, args);
+        } catch (InvocationTargetException e) {
+            // The real service call may already have run. Never issue it twice.
+            throw e.getCause() != null ? e.getCause() : e;
         } catch (Exception e) {
-            Slog.e(TAG, "BindServiceCommon: Unexpected error", e);
-            return method.invoke(who, args);
+            Slog.e(TAG, "BindServiceCommon: failed (not retried)", e);
+            throw e;
         }
     }
 

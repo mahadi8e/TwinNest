@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.jetbrains.kotlin.android)
 }
 
+def modernPermissionTrial = project.providers.gradleProperty("twinnestModernPermissionTrial").orNull == "true"
+
 android {
 
     namespace 'top.niunaijun.blackboxa'
@@ -101,7 +103,7 @@ android {
     }
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            output.outputFileName = "TwinSpace_${variant.versionName}_${output.baseName}.apk"
+            output.outputFileName = "TwinNest_${variant.versionName}_${output.baseName}.apk"
         }
     }
 }
@@ -160,3 +162,12 @@ dependencies {
 
 }
 
+
+// The modern-permission target is a debug-only compatibility experiment.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variantBuilder ->
+        if (modernPermissionTrial) {
+            variantBuilder.enable = false
+        }
+    }
+}

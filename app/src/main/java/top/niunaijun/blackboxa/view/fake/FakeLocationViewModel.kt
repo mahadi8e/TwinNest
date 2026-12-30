@@ -1,6 +1,8 @@
 package top.niunaijun.blackboxa.view.fake
 
+import android.util.Log
 import androidx.lifecycle.MutableLiveData
+import kotlinx.coroutines.CancellationException
 import top.niunaijun.blackbox.entity.location.BLocation
 import top.niunaijun.blackboxa.bean.FakeLocationBean
 import top.niunaijun.blackboxa.data.FakeLocationRepository
@@ -14,7 +16,14 @@ class FakeLocationViewModel(private val mRepo: FakeLocationRepository) : BaseVie
 
     fun getInstallAppList(userID: Int) {
         launchOnUI {
-            mRepo.getInstalledAppList(userID, appsLiveData)
+            try {
+                mRepo.getInstalledAppList(userID, appsLiveData)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                Log.e("FakeLocationViewModel", "App list load failed", e)
+                appsLiveData.postValue(emptyList())
+            }
         }
     }
 

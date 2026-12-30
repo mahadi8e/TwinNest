@@ -2,6 +2,7 @@ package top.niunaijun.blackboxa.view.list
 
 import android.app.Activity
 import android.os.Bundle
+import android.view.View
 import android.view.Menu
 import android.view.MenuItem
 import android.view.inputmethod.InputMethodManager
@@ -33,6 +34,9 @@ class ListActivity : BaseActivity() {
     // System Apps (tab 1). The list shows only the selected section.
     private var showSystemApps = false
     private var currentQuery = ""
+    private var loading = true
+    private var filteredCount = 0
+    private var hasLoaded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,8 +60,12 @@ class ListActivity : BaseActivity() {
         viewBinding.sectionTabs.addOnTabSelectedListener(
                 object : TabLayout.OnTabSelectedListener {
                     override fun onTabSelected(tab: TabLayout.Tab?) {
+                        val previous = showSystemApps
                         showSystemApps = (tab?.position == 1)
                         filterApp(currentQuery)
+                        if (previous != showSystemApps && filteredCount > 0) {
+                            top.niunaijun.blackboxa.view.main.TwinNestMotion.enter(viewBinding.recyclerView, if (showSystemApps) 1 else -1)
+                        }
                     }
 
                     override fun onTabUnselected(tab: TabLayout.Tab?) {}
@@ -96,19 +104,18 @@ class ListActivity : BaseActivity() {
         viewBinding.toolbarLayout.toolbar.setTitle(R.string.installed_app)
 
         viewModel.loadingLiveData.observe(this) {
-            if (it) {
-                viewBinding.stateView.showLoading()
-            }
+            loading = it == true
+            updateListStatus()
         }
 
         viewModel.appsLiveData.observe(this) {
             if (it != null) {
+                val first = !hasLoaded
+                hasLoaded = true
                 this.appList = it
                 filterApp(currentQuery)
-                if (it.isNotEmpty()) {
-                    viewBinding.stateView.showContent()
-                } else {
-                    viewBinding.stateView.showEmpty()
+                if (first && filteredCount > 0) {
+                    top.niunaijun.blackboxa.view.main.TwinNestMotion.enter(viewBinding.recyclerView, 1)
                 }
             }
         }
@@ -122,6 +129,14 @@ class ListActivity : BaseActivity() {
                             (newText.isEmpty() || it.name.contains(newText, true) || it.packageName.contains(newText, true))
                 }
         mAdapter.setItems(newList)
+        filteredCount = newList.size
+        updateListStatus()
+    }
+
+    private fun updateListStatus() {
+        viewBinding.pickerLoading.visibility = if (loading) View.VISIBLE else View.GONE
+        viewBinding.pickerEmpty.visibility =
+            if (!loading && filteredCount == 0) View.VISIBLE else View.GONE
     }
 
     private val openDocumentedResult =

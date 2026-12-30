@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Source-manifest inventory. CI checks it matches app and Bcore. -->
+    <string-array name="tn_permission_inventory" translatable="false">
+        <item>android.permission.ACCESS_BACKGROUND_LOCATION</item>
+        <item>android.permission.ACCESS_COARSE_LOCATION</item>
+        <item>android.permission.ACCESS_FINE_LOCATION</item>
+        <item>android.permission.ACCESS_MEDIA_LOCATION</item>
+        <item>android.permission.ACCESS_NETWORK_STATE</item>
+        <item>android.permission.ACCESS_WIFI_STATE</item>
+        <item>android.permission.ACTIVITY_RECOGNITION</item>
+        <item>android.permission.ANSWER_PHONE_CALLS</item>
+        <item>android.permission.BLUETOOTH</item>
+        <item>android.permission.BLUETOOTH_ADMIN</item>
+        <item>android.permission.BLUETOOTH_ADVERTISE</item>
+        <item>android.permission.BLUETOOTH_CONNECT</item>
+        <item>android.permission.BLUETOOTH_SCAN</item>
+        <item>android.permission.BODY_SENSORS</item>
+        <item>android.permission.CALL_PHONE</item>
+        <item>android.permission.CAMERA</item>
+        <item>android.permission.CHANGE_NETWORK_STATE</item>
+        <item>android.permission.CHANGE_WIFI_MULTICAST_STATE</item>
+        <item>android.permission.CHANGE_WIFI_STATE</item>
+        <item>android.permission.FLASHLIGHT</item>
+        <item>android.permission.FOREGROUND_SERVICE</item>
+        <item>android.permission.FOREGROUND_SERVICE_MICROPHONE</item>
+        <item>android.permission.FOREGROUND_SERVICE_SPECIAL_USE</item>
+        <item>android.permission.GET_ACCOUNTS</item>
+        <item>android.permission.INTERNET</item>
+        <item>android.permission.MANAGE_EXTERNAL_STORAGE</item>
+        <item>android.permission.MANAGE_OWN_CALLS</item>
+        <item>android.permission.MODIFY_AUDIO_SETTINGS</item>
+        <item>android.permission.NEARBY_WIFI_DEVICES</item>
+        <item>android.permission.NFC</item>
+        <item>android.permission.PACKAGE_USAGE_STATS</item>
+        <item>android.permission.POST_NOTIFICATIONS</item>
+        <item>android.permission.QUERY_ALL_PACKAGES</item>
+        <item>android.permission.READ_CALENDAR</item>
+        <item>android.permission.READ_CONTACTS</item>
+        <item>android.permission.READ_EXTERNAL_STORAGE</item>
+        <item>android.permission.READ_MEDIA_AUDIO</item>
+        <item>android.permission.READ_MEDIA_IMAGES</item>
+        <item>android.permission.READ_MEDIA_VIDEO</item>
+        <item>android.permission.READ_MEDIA_VISUAL_USER_SELECTED</item>
+        <item>android.permission.READ_PHONE_NUMBERS</item>
+        <item>android.permission.READ_PHONE_STATE</item>
+        <item>android.permission.RECORD_AUDIO</item>
+        <item>android.permission.SET_WALLPAPER</item>
+        <item>android.permission.SET_WALLPAPER_HINTS</item>
+        <item>android.permission.SYSTEM_ALERT_WINDOW</item>
+        <item>android.permission.USE_BIOMETRIC</item>
+        <item>android.permission.USE_FINGERPRINT</item>
+        <item>android.permission.USE_FULL_SCREEN_INTENT</item>
+        <item>android.permission.VIBRATE</item>
+        <item>android.permission.WAKE_LOCK</item>
+        <item>android.permission.WRITE_CALENDAR</item>
+        <item>android.permission.WRITE_CONTACTS</item>
+        <item>android.permission.WRITE_EXTERNAL_STORAGE</item>
+        <item>com.google.android.providers.gsf.permission.READ_GSERVICES</item>
+    </string-array>
+</resources>

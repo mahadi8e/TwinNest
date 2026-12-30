@@ -1,0 +1,5 @@
+<resources>
+    <string name="tn_appearance_category">Personalization</string>
+    <string name="tn_appearance_title">Appearance</string>
+    <string name="tn_appearance_summary">Display mode, themes, accent colors and app icon</string>
+</resources>

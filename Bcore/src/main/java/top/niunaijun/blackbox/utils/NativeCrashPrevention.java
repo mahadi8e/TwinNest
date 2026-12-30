@@ -66,7 +66,8 @@ public class NativeCrashPrevention {
             Slog.d(TAG, "Initializing native crash prevention...");
             
             
-            installSignalHandlers();
+            // Java uncaught exceptions are not native signal handlers.
+            // Leave fatal exception ownership to CrashMonitor and Android.
             
             
             installNativeLibraryMonitoring();
@@ -485,3 +486,4 @@ public class NativeCrashPrevention {
         return status.toString();
     }
 }
+

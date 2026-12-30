@@ -47,70 +47,70 @@ public class StartActivityCompat {
     }
 
     public static Object getIApplicationThread(Object[] args) {
-        if (args == null || args.length < appThreadIndex) {
+        if (args == null || args.length <= appThreadIndex) {
             return null;
         }
         return args[appThreadIndex];
     }
 
     public static String getCallingPackage(Object[] args) {
-        if (args == null || args.length < callingPageIndex) {
+        if (args == null || args.length <= callingPageIndex) {
             return null;
         }
         return (String) args[callingPageIndex];
     }
 
     public static Intent getIntent(Object[] args) {
-        if (args == null || args.length < intentIndex) {
+        if (args == null || args.length <= intentIndex) {
             return null;
         }
         return (Intent) args[intentIndex];
     }
 
     public static String getResolvedType(Object[] args) {
-        if (args == null || args.length < resolvedTypeIndex) {
+        if (args == null || args.length <= resolvedTypeIndex) {
             return null;
         }
         return (String) args[resolvedTypeIndex];
     }
 
     public static IBinder getResultTo(Object[] args) {
-        if (args == null || args.length < resultToIndex) {
+        if (args == null || args.length <= resultToIndex) {
             return null;
         }
         return (IBinder) args[resultToIndex];
     }
 
     public static String getResultWho(Object[] args) {
-        if (args == null || args.length < resultWhoIndex) {
+        if (args == null || args.length <= resultWhoIndex) {
             return null;
         }
         return (String) args[resultWhoIndex];
     }
 
     public static int getRequestCode(Object[] args) {
-        if (args == null || args.length < requestCodeIndex) {
+        if (args == null || args.length <= requestCodeIndex) {
             return -1;
         }
         return (int) args[requestCodeIndex];
     }
 
     public static int getFlags(Object[] args) {
-        if (args == null || args.length < flagsIndex) {
+        if (args == null || args.length <= flagsIndex) {
             return -1;
         }
         return (int) args[flagsIndex];
     }
 
     public static Object getProfilerInfo(Object[] args) {
-        if (args == null || args.length < profilerInfoIndex) {
+        if (args == null || args.length <= profilerInfoIndex) {
             return null;
         }
         return args[profilerInfoIndex];
     }
 
     public static Bundle getOptions(Object[] args) {
-        if (args == null || args.length < optionsIndex) {
+        if (args == null || args.length <= optionsIndex) {
             return null;
         }
         return (Bundle) args[optionsIndex];

@@ -4,13 +4,12 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Process
-import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.FileProvider
 import top.niunaijun.blackboxa.BuildConfig
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.ArrayDeque
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -24,21 +23,11 @@ object LogExporter {
     private const val TAG = "LogExporter"
 
     private const val MAX_LOG_LINES = 800
-    private const val MAX_CRASH_LINES = 150
+    private const val MAX_CRASH_LINES = 400
+    private const val MAX_PERMISSION_LINES = 200
 
-    /**
-     * TwinSpace, 2026-11-29: wall-clock time when this process
-     * started. Only log lines newer than this are exported, so old
-     * crashes from previous sessions do not reappear (the crash
-     * buffer is not reliably cleared by `logcat -c`).
-     */
-    private val appStartWallMs: Long = run {
-        try {
-            System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
-        } catch (e: Exception) {
-            0L
-        }
-    }
+    // Guest/host restarts must not erase the diagnostic window.
+    private const val RECENT_LOG_MS = 30L * 60 * 1000
 
     // "11-29 20:30:07.970" at the start of a `logcat -v time` line.
     private val logTimeRegex = Regex("""^(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d{3})""")
@@ -49,13 +38,12 @@ object LogExporter {
     private val bindDoneRegex = Regex("""\((\d+)\):.*handleBindApplication done pkg=\S+ process=(\S+)""")
 
     /**
-     * True when [line] is newer than the app's start (or has no
+     * True when [line] is in the recent diagnostic window (or has no
      * parseable timestamp, in which case it is kept — better to
      * include a line than to lose it, e.g. the "beginning of"
      * section headers).
      */
-    private fun isNewerThanAppStart(line: String): Boolean {
-        if (appStartWallMs <= 0L) return true
+    private fun isRecent(line: String): Boolean {
         val m = logTimeRegex.find(line) ?: return true
         val (month, day, hour, min, sec, ms) = m.destructured
         val cal = Calendar.getInstance().apply {
@@ -73,7 +61,7 @@ object LogExporter {
             cal.add(Calendar.YEAR, -1)
             t = cal.timeInMillis
         }
-        return t >= appStartWallMs - 2000L
+        return t >= System.currentTimeMillis() - RECENT_LOG_MS
     }
 
     /**
@@ -124,7 +112,7 @@ object LogExporter {
      *
      * TwinSpace, 2026-11-29: no tag filter any more — level W and
      * above for ALL tags (main + crash buffers), TS_BOOT/TS_ACCT at
-     * D, only lines newer than the app's start, and each line is
+     * D, recent lines, and each line is
      * marked with its virtual process name when known.
      *
      * Must be called off the main thread: `logcat` and file I/O block.
@@ -133,10 +121,12 @@ object LogExporter {
         return try {
             val lines = readLogLines()
             val crashLines = readCrashLines()
+            val permissionLines = readPermissionLines()
             // Mark each line with its virtual process name when known.
-            val pidMap = buildPidMap(context, lines + crashLines)
+            val pidMap = buildPidMap(context, lines + crashLines + permissionLines)
             val annotatedLines = lines.map { annotateLine(it, pidMap) }
             val annotatedCrashLines = crashLines.map { annotateLine(it, pidMap) }
+            val annotatedPermissionLines = permissionLines.map { annotateLine(it, pidMap) }
             val dir = File(context.cacheDir, "twinspace-logs").apply { mkdirs() }
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
             val file = File(dir, "twinspace-log-$stamp.txt")
@@ -145,7 +135,7 @@ object LogExporter {
                 .append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
                 .append("\nTwinSpace ").append(BuildConfig.VERSION_NAME)
                 .append(" (").append(BuildConfig.VERSION_CODE).append(")")
-                .append("\nTags: *:W, TS_BOOT:D, TS_ACCT:D (all tags W+, TS_BOOT/TS_ACCT at D); only lines newer than app start; [process] appended when known\n")
+                .append("\nTags: *:W, TS_BOOT:D, TS_ACCT:D (all tags W+, TS_BOOT/TS_ACCT at D, separate TS_PERM and TN_PROBE at I); main and permission lines from the past 30 minutes; crash buffer is also recent and bounded; [process] appended when known\n")
             if (lines.isEmpty()) {
                 header.append("No log lines were captured — ")
                     .append("the log buffer may have been cleared, or the app ")
@@ -160,6 +150,12 @@ object LogExporter {
             // in the TS_BOOT / TS_ACCT lines above, so without this
             // section a guest that dies before handleBindApplication
             // leaves no clue why it died.
+            body.append("\n\n--------- permission diagnostics (Android decisions)\n")
+            if (annotatedPermissionLines.isEmpty()) {
+                body.append("No permission trace captured.\n")
+            } else {
+                body.append(annotatedPermissionLines.joinToString("\n"))
+            }
             body.append("\n\n--------- beginning of crash\n")
             if (annotatedCrashLines.isEmpty()) {
                 body.append("No crash-buffer lines were captured.\n")
@@ -262,8 +258,8 @@ object LogExporter {
      * tags, plus TS_BOOT and TS_ACCT at D. All guest processes share
      * the host UID, so the app's own logcat contains GMS/Play Store
      * output, and that is what we need now that the failure is
-     * inside GMS. Only lines newer than the app's start are kept
-     * (see isNewerThanAppStart). The file stays app-private
+     * inside GMS. Only recent lines are kept
+     * (see isRecent). The file stays app-private
      * (getCacheDir) and this is a debug-only export — nothing is
      * uploaded anywhere.
      *
@@ -284,7 +280,7 @@ object LogExporter {
             )
             proc.inputStream.bufferedReader().useLines { seq ->
                 seq.forEach { line ->
-                    if (line.isNotBlank() && isNewerThanAppStart(line)) out.add(line)
+                    if (line.isNotBlank() && isRecent(line)) out.add(line)
                 }
             }
             proc.waitFor()
@@ -301,7 +297,7 @@ object LogExporter {
      * READ_LOGS, and the guest processes run under the host UID, so
      * their crashes are included. Returns an empty list on failure.
      *
-     * TwinSpace, 2026-11-29: only lines newer than the app's start
+     * TwinSpace, 2026-11-29: recent lines
      * are kept, so old crashes from previous sessions do not
      * reappear.
      *
@@ -311,6 +307,27 @@ object LogExporter {
      * of times. Only the most recent crashes matter, and capping
      * keeps the exported file small enough to upload.
      */
+    private fun readPermissionLines(): List<String> {
+        val out = ArrayDeque<String>()
+        try {
+            val proc = Runtime.getRuntime().exec(
+                arrayOf("logcat", "-d", "-b", "main", "-v", "time", "TS_PERM:I", "TN_PROBE:I", "*:S")
+            )
+            proc.inputStream.bufferedReader().useLines { seq ->
+                seq.forEach { line ->
+                    if (line.isNotBlank() && isRecent(line)) {
+                        if (out.size >= MAX_PERMISSION_LINES) out.removeFirst()
+                        out.addLast(line)
+                    }
+                }
+            }
+            proc.waitFor()
+        } catch (e: Exception) {
+            Log.e(TAG, "permission logcat failed: ${e.message}")
+        }
+        return out.toList()
+    }
+
     private fun readCrashLines(): List<String> {
         val out = ArrayList<String>()
         try {
@@ -319,7 +336,7 @@ object LogExporter {
             )
             proc.inputStream.bufferedReader().useLines { seq ->
                 seq.forEach { line ->
-                    if (line.isNotBlank() && isNewerThanAppStart(line)) out.add(line)
+                    if (line.isNotBlank() && isRecent(line)) out.add(line)
                 }
             }
             proc.waitFor()

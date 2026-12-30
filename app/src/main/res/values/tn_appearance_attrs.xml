@@ -1,0 +1,11 @@
+<resources>
+    <attr name="tnBackground" format="color" />
+    <attr name="tnControl" format="color" />
+    <attr name="tnAccent" format="color" />
+    <attr name="tnInk" format="color" />
+    <attr name="tnDim" format="color" />
+    <attr name="tnSurface" format="color" />
+    <attr name="tnStroke" format="color" />
+    <attr name="tnAction" format="color" />
+    <attr name="tnSelected" format="color" />
+</resources>

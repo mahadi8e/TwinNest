@@ -31,7 +31,7 @@ interface IBActivityManagerService {
     Intent bindService(in Intent service, in IBinder binder, String resolvedType, int userId);
     void unbindService(in IBinder binder, int userId);
 
-    void stopServiceToken(in ComponentName className, in IBinder token, int userId);
+    boolean stopServiceToken(in ComponentName className, in IBinder token, int startId, int userId);
 
     void onStartCommand(in Intent proxyIntent, int userId);
     UnbindRecord onServiceUnbind(in Intent proxyIntent, int userId);

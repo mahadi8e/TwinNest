@@ -1,21 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <solid android:color="@android:color/black" />
-        </shape>
-    </item>
-
-    <item>
-        <!-- TwinSpace: was @mipmap/ic_launcher — on API 26+ that resolves
-             to the adaptive-icon XML (mipmap-anydpi-v26/ic_launcher.xml),
-             and a <bitmap> cannot load an adaptive icon, so inflating this
-             layer-list threw Resources$NotFoundException for splash.xml
-             and WelcomeActivity crashed on every launch (Android 16,
-             bug report 2026-11-26). The foreground is a real PNG in all
-             densities, so it loads as a bitmap on every API level. -->
-        <bitmap
-                android:gravity="center"
-                android:src="@mipmap/ic_launcher_foreground" />
-    </item>
+    <item android:drawable="@color/ts_background"/>
+    <item android:width="96dp" android:height="96dp" android:gravity="center" android:drawable="@drawable/tn_logo"/>
 </layer-list>

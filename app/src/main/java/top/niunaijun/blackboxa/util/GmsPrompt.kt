@@ -13,8 +13,7 @@ import top.niunaijun.blackboxa.location.TwinSpaceLocation
 /**
  * Clone-time Google services prompt (TwinSpace addition, 2026-11-19).
  *
- * The manual per-space install in Settings -> GMS Manager is unchanged. This
- * helper only ADDS an offer: after an app is cloned into a space that does
+ * This helper offers Google services only at clone time: after an app is cloned into a space that does
  * not have Google services yet, it asks whether to install them (Play Store,
  * Google Play Services, Google Services Framework) into that space. Nothing
  * is ever installed without the user tapping Install.

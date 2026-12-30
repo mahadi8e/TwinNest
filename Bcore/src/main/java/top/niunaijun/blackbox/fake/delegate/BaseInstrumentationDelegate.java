@@ -23,7 +23,8 @@ import android.view.MotionEvent;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback;
-import top.niunaijun.blackbox.utils.Reflector;
+import top.niunaijun.blackbox.utils.PermissionTrace;
+import top.niunaijun.blackbox.utils.compat.ActivityStartReflection;
 
 public class BaseInstrumentationDelegate extends Instrumentation {
 
@@ -437,81 +438,82 @@ public class BaseInstrumentationDelegate extends Instrumentation {
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Activity activity, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
-                Context.class,
+        return dispatchStartActivity(new Class<?>[]{Context.class,
                 IBinder.class,
                 IBinder.class,
                 Activity.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, activity, intent, i, bundle});
+                Bundle.class}, new Object[]{context, binder, binder1, activity, intent, i, bundle});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, String str, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
-                Context.class,
+        return dispatchStartActivity(new Class<?>[]{Context.class,
                 IBinder.class,
                 IBinder.class,
                 String.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, str, intent, i, bundle});
+                Bundle.class}, new Object[]{context, binder, binder1, str, intent, i, bundle});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Fragment fragment, Intent intent, int i) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
-                Context.class,
+        return dispatchStartActivity(new Class<?>[]{Context.class,
                 IBinder.class,
                 IBinder.class,
                 Fragment.class,
                 Intent.class,
-                Integer.TYPE).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, fragment, intent, i});
+                Integer.TYPE}, new Object[]{context, binder, binder1, fragment, intent, i});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Activity activity, Intent intent, int i) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
-                Context.class,
+        return dispatchStartActivity(new Class<?>[]{Context.class,
                 IBinder.class,
                 IBinder.class,
                 Activity.class,
                 Intent.class,
-                Integer.TYPE).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, activity, intent, i});
+                Integer.TYPE}, new Object[]{context, binder, binder1, activity, intent, i});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Fragment fragment, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
-                Context.class,
+        return dispatchStartActivity(new Class<?>[]{Context.class,
                 IBinder.class,
                 IBinder.class,
                 Fragment.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, fragment, intent, i, bundle});
+                Bundle.class}, new Object[]{context, binder, binder1, fragment, intent, i, bundle});
     }
 
     @TargetApi(Build.VERSION_CODES.JELLY_BEAN_MR1)
     public ActivityResult execStartActivity(Context context, IBinder iBinder, IBinder iBinder2, Activity activity, Intent intent, int i, Bundle bundle, UserHandle userHandle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
-                Context.class,
+        return dispatchStartActivity(new Class<?>[]{Context.class,
                 IBinder.class,
                 IBinder.class,
                 Activity.class,
                 Intent.class,
                 Integer.TYPE,
                 Bundle.class,
-                UserHandle.class).callByCaller(mBaseInstrumentation, new Object[]{context, iBinder, iBinder2, activity, intent, i, bundle, userHandle});
+                UserHandle.class}, new Object[]{context, iBinder, iBinder2, activity, intent, i, bundle, userHandle});
     }
 
-    private static Reflector invokeExecStartActivity(Object obj, Class<?>... args) throws NoSuchMethodException {
-        Class<?> cls = obj.getClass();
-        while (cls != null) {
-            try {
-                return Reflector.on(obj.getClass())
-                        .method("execStartActivity", args);
-            } catch (Exception e) {
-                cls = cls.getSuperclass();
+    private ActivityResult dispatchStartActivity(Class<?>[] types, Object[] args) throws Throwable {
+        Intent intent = null;
+        for (Object arg : args) {
+            if (arg instanceof Intent) {
+                intent = (Intent) arg;
+                break;
             }
         }
-        throw new NoSuchMethodException();
+        PermissionTrace.stage(intent, "instrumentation entry");
+        try {
+            ActivityResult result = (ActivityResult) ActivityStartReflection.invoke(
+                    mBaseInstrumentation, types, args);
+            PermissionTrace.stage(intent, "instrumentation returned");
+            return result;
+        } catch (Throwable failure) {
+            PermissionTrace.stage(intent, "instrumentation failed: " + failure.getClass().getSimpleName());
+            throw failure;
+        }
     }
 }

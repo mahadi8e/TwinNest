@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">TwinSpace</string>
+    <string name="app_name">TwinNest</string>
     <string name="choose">Choose</string>
     <string name="choose_app">Choose App</string>
     <string name="installed_app">Installed App</string>
@@ -39,7 +39,7 @@
     <string name="app_shortcut">Create Shortcut</string>
     <string name="shortcut_name">Shortcut Name</string>
     <string name="try_add_shortcut">Try Added To Desktop</string>
-    <string name="add_shortcut_fail_msg">If the addition fails, please go to system settings and open the permission of "create desktop shortcut" for TwinSpace</string>
+    <string name="add_shortcut_fail_msg">If the addition fails, please go to system settings and open the permission of "create desktop shortcut" for TwinNest</string>
     <string name="install_success">Installed Successfully</string>
     <string name="install_fail">Installed Failed: %s</string>
     <string name="install_fail_no_msg">Installed Failed</string>
@@ -59,7 +59,7 @@
     <string name="other">Others</string>
     <string name="daemon_enable">Daemon</string>
     <string name="use_vpn_network">Use VPN Network</string>
-    <string name="use_vpn_network_summary">USA VPN (WireGuard) for cloned apps — USA IP and California location. Only clones use it, never other apps.</string>
+    <string name="use_vpn_network_summary">Route TwinNest and its clones through the configured WireGuard VPN. Location is set separately.</string>
     <string name="vpn_config">VPN config (WireGuard)</string>
     <string name="vpn_config_summary">Paste your free Proton VPN USA WireGuard (.conf) file — the VPN cannot connect without it</string>
     <string name="vpn_config_set">WireGuard config saved — USA server ready</string>
@@ -92,27 +92,14 @@
     <string name="vpn_prompt_not_now">Not now</string>
     <string name="disable_flag_secure">Disable Flag Secure</string>
     <string name="disable_flag_secure_summary">Allow screenshots and screen recording in apps</string>
-    <string name="gms_spaces_empty">কোনো Space পাওয়া যায়নি। আগে একটি অ্যাপ ক্লোন করুন। Space আগে থেকেই থাকলে আবার চেষ্টা করুন।</string>
-    <string name="gms_retry">আবার চেষ্টা করুন</string>
-    <string name="gms_manager">GMS Manager</string>
-    <string name="gms_authenticator_found">Google authenticator পাওয়া গেছে। Google check-in সফল হয়েছে কি না ক্লোন করা Play Store-এ Sign in করে দেখুন।</string>
-    <string name="gms_disabled">ফোনে %1$s বন্ধ আছে। Settings থেকে চালু করুন।</string>
-    <string name="gms_missing">ফোনে %1$s পাওয়া যায়নি।</string>
-    <string name="gms_unknown">ফোনে %1$s যাচাই করা যায়নি।</string>
-    <string name="gms_unavailable">Space-এর সঙ্গে সংযোগ হয়নি। আবার চেষ্টা করুন।</string>
-    <string name="gms_incomplete">এই Space-এ %1$s নেই। সুইচ চালু করে যোগ করুন।</string>
-    <string name="gms_complete">তিনটি Google প্যাকেজই আছে।</string>
-    <string name="gms_authenticator_unconfirmed">Google authenticator খুঁজে পাওয়া যায়নি। এই Space-এর Google services পরীক্ষা করুন।</string>
-    <string name="jump_gms">Go to Gms Manager</string>
-    <string name="enable_gms">Enable Service</string>
-    <string name="enable_gms_hint">Add missing Google services to this space? Existing apps and their data will be kept. Google sign-in may still be unavailable.</string>
-    <string name="disable_gms">Disable Service</string>
-    <string name="disable_gms_hint">Remove Play Store, Play services and the Google services framework from this space? Their local data will be deleted.</string>
-    <string name="no_gms">Currently, there is no Google service environment on mobile phones.</string>
     <string name="add_app">Add App</string>
     <string name="new_space">+  New Space</string>
     <string name="space_default_name">Space %1$d</string>
-    <string name="space_empty">No apps in this space yet. Tap + to add one.</string>
+    <string name="space_empty">No apps yet. Use the three-dot menu to add an app.</string>
+    <string name="tn_space_load_failed">Could not load spaces. Tap to retry.</string>
+    <string name="tn_space_deleted">Space deleted.</string>
+    <string name="tn_space_delete_failed">Could not delete space.</string>
+    <string name="tn_space_stop_failed">Could not stop the app.</string>
     <string name="space_menu">Space options</string>
     <string name="rename_space">Rename Space</string>
     <string name="delete_space">Delete Space</string>
@@ -130,5 +117,25 @@
     <string name="clear_log_summary">Delete the old log lines so the next export stays small</string>
     <string name="clear_log_done">Log cleared</string>
     <string name="clear_log_failed">Could not clear the log</string>
+    <string name="tn_app_name" translatable="false">TwinNest</string>
+    <string name="tn_home">Home</string>
+    <string name="tn_spaces">Spaces</string>
+    <string name="tn_settings">Settings</string>
+    <string name="tn_search">Search apps or Spaces</string>
+    <string name="tn_menu">Home menu</string>
+    <string name="tn_open_space">Open %1$s</string>
+    <string name="tn_no_spaces">No Spaces yet. Tap New Space to add your first app.</string>
+    <string name="tn_no_results">No matching Spaces or apps</string>
+    <string name="tn_add_app">+ Add App</string>
+    <string name="tn_permissions">Permissions</string>
+    <string name="tn_permissions_category">Privacy &amp; access</string>
+    <string name="tn_permissions_summary">Manage all shared phone permissions</string>
+    <string name="tn_permissions_notice">Permissions apply to TwinNest and all Spaces. Change access in Android settings; some features may stop working if access is removed.</string>
+    <string name="tn_permissions_back">Back</string>
+    <string name="tn_move_earlier">Move earlier</string>
+    <string name="tn_move_later">Move later</string>
+    <string name="tn_settings_network_category">Network &amp; location</string>
+    <string name="tn_settings_runtime_category">Clone runtime &amp; compatibility</string>
+    <string name="tn_settings_diagnostics_category">Diagnostics</string>
 </resources>
 

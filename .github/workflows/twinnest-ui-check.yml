@@ -1,0 +1,63 @@
+name: TwinNest UI build check
+
+on:
+  pull_request:
+    branches: [codex/relaunch-stale-process-fix, main]
+    paths:
+      - 'app/**'
+      - 'Bcore/**'
+      - 'tools/check_permissions.py'
+      - 'tools/check-twinnest-appearance.py'
+      - 'tools/check_twinnest_motion.py'
+      - 'tools/check_shared_permissions.py'
+      - 'tools/check_runtime_repair.py'
+      - 'tools/permission-probe/**'
+      - 'build.gradle'
+      - '.github/workflows/twinnest-ui-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check permission declarations
+        run: python3 tools/check_permissions.py
+      - name: Check appearance palettes and launcher entries
+        run: python3 tools/check-twinnest-appearance.py
+      - name: Check scoped loading and motion
+        run: python3 tools/check_twinnest_motion.py
+      - name: Check shared permission source
+        run: python3 tools/check_shared_permissions.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check Android runtime compatibility helpers
+        run: python3 tools/check_runtime_repair.py
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install SDK and NDK
+        run: |
+          sdkmanager --licenses || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.13846066"
+      - name: Build debug without production credentials
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDebug --stacktrace
+      - name: Build separate owned permission probe
+        run: bash tools/permission-probe/build.sh
+      - name: Upload test-only permission APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwinNest-permission-debug-lab
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            tools/permission-probe/out/TwinNest-Permission-Probe.apk
+          if-no-files-found: error
+      - name: Compile modern permission debug trial (no release)
+        run: ./gradlew :app:assembleDebug -PtwinnestModernPermissionTrial=true --stacktrace
