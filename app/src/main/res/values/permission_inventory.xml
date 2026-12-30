@@ -16,7 +16,6 @@
         <item>android.permission.BLUETOOTH_CONNECT</item>
         <item>android.permission.BLUETOOTH_SCAN</item>
         <item>android.permission.BODY_SENSORS</item>
-        <item>android.permission.BODY_SENSORS_BACKGROUND</item>
         <item>android.permission.CALL_PHONE</item>
         <item>android.permission.CAMERA</item>
         <item>android.permission.CHANGE_NETWORK_STATE</item>
@@ -37,7 +36,6 @@
         <item>android.permission.POST_NOTIFICATIONS</item>
         <item>android.permission.QUERY_ALL_PACKAGES</item>
         <item>android.permission.READ_CALENDAR</item>
-        <item>android.permission.READ_CALL_LOG</item>
         <item>android.permission.READ_CONTACTS</item>
         <item>android.permission.READ_EXTERNAL_STORAGE</item>
         <item>android.permission.READ_MEDIA_AUDIO</item>
@@ -46,12 +44,7 @@
         <item>android.permission.READ_MEDIA_VISUAL_USER_SELECTED</item>
         <item>android.permission.READ_PHONE_NUMBERS</item>
         <item>android.permission.READ_PHONE_STATE</item>
-        <item>android.permission.READ_PRECISE_PHONE_STATE</item>
-        <item>android.permission.READ_SMS</item>
-        <item>android.permission.RECEIVE_MMS</item>
-        <item>android.permission.RECEIVE_SMS</item>
         <item>android.permission.RECORD_AUDIO</item>
-        <item>android.permission.SEND_SMS</item>
         <item>android.permission.SET_WALLPAPER</item>
         <item>android.permission.SET_WALLPAPER_HINTS</item>
         <item>android.permission.SYSTEM_ALERT_WINDOW</item>
@@ -61,7 +54,6 @@
         <item>android.permission.VIBRATE</item>
         <item>android.permission.WAKE_LOCK</item>
         <item>android.permission.WRITE_CALENDAR</item>
-        <item>android.permission.WRITE_CALL_LOG</item>
         <item>android.permission.WRITE_CONTACTS</item>
         <item>android.permission.WRITE_EXTERNAL_STORAGE</item>
         <item>com.google.android.providers.gsf.permission.READ_GSERVICES</item>
