@@ -2,15 +2,15 @@
   <img src="docs/twinnest-logo.svg" width="100" height="100" alt="TwinNest logo">
   <h1>TwinNest</h1>
   <p>Run your Android app copies in separate Spaces.</p>
-  <a href="https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468/artifacts/18219342123"><img src="https://img.shields.io/badge/Download_APK-4E687A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download signed TwinNest APK ZIP"></a>
+  <a href="https://github.com/mahadi8e/twinspace-app-cloner/releases/download/v4.0.9-test/TwinNest-4.0.9.apk"><img src="https://img.shields.io/badge/Download_APK-4E687A?style=for-the-badge&amp;logo=android&amp;logoColor=white" alt="Download signed TwinNest APK"></a>
   <p><strong>v4.0.9</strong> · Test build · Android 7.0+ · Signed APK</p>
-  <p><a href="#install-or-update">Install guide</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468">Build</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/tree/00e2fdf6017e2deb37d33f9f3b5c9a4a906e0a81">Source</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/issues">Issues</a></p>
+  <p><a href="#install-or-update">Install guide</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/releases/tag/v4.0.9-test">Release notes</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468">Build</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/tree/00e2fdf6017e2deb37d33f9f3b5c9a4a906e0a81">Source</a> · <a href="https://github.com/mahadi8e/twinspace-app-cloner/issues">Issues</a></p>
 </div>
 
 ## Install or update
 
-1. [Download TwinNest 4.0.9](https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468/artifacts/18219342123) (signed APK in a ZIP; GitHub sign-in may be required).
-2. Extract the ZIP and open the APK on your Android phone.
+1. [Download TwinNest 4.0.9](https://github.com/mahadi8e/twinspace-app-cloner/releases/download/v4.0.9-test/TwinNest-4.0.9.apk) (signed APK, 20.4 MB; no ZIP extraction required).
+2. Open the downloaded APK on your Android phone.
 3. If you already use the matching signed TwinNest build, choose **Update**. Keep a backup of important clone data.
 
 ## Features
@@ -27,7 +27,8 @@
 - Build: [GitHub Actions #103](https://github.com/mahadi8e/twinspace-app-cloner/actions/runs/52698144468)
 - Package: `com.twinspace.cloner`
 - Signer SHA-256: `b0e6456f2dec9e4ef1b24f31b7ace73afb6a165129d322abb25a703488f32881`
-- Actions artifact expiry: 30 March 2027.
+- [Download SHA-256 checksum](https://github.com/mahadi8e/twinspace-app-cloner/releases/download/v4.0.9-test/TwinNest-4.0.9.apk.sha256)
+- APK SHA-256: `884165cad67f480ceaeae2bb792108edfed1f17cdbc23db2d7a03844a1421dcd`
 
 </details>
 
