@@ -1,0 +1,8 @@
+<resources>
+    <style name="TwinNestActivityMotion">
+        <item name="android:activityOpenEnterAnimation">@anim/tn_page_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/tn_page_hold</item>
+        <item name="android:activityCloseEnterAnimation">@anim/tn_page_hold</item>
+        <item name="android:activityCloseExitAnimation">@anim/tn_page_exit</item>
+    </style>
+</resources>

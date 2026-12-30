@@ -49,7 +49,7 @@
         <!-- TwinSpace, 2026-11-28: debug-only. SettingFragment hides
              this when BuildConfig.DEBUG is false, so the release APK
              never shows it. -->
-        <Preference app:iconSpaceReserved="false"
+        <top.niunaijun.blackboxa.view.setting.BusyPreference app:iconSpaceReserved="false"
                 android:key="export_log"
                 android:title="@string/export_log"
                 android:summary="@string/export_log_summary" />
@@ -59,7 +59,7 @@
              holds hours of old crashes) and a big file is hard to
              upload. Tapping it wipes the log buffer and deletes the
              previously exported files, so the next export is small. -->
-        <Preference app:iconSpaceReserved="false"
+        <top.niunaijun.blackboxa.view.setting.BusyPreference app:iconSpaceReserved="false"
                 android:key="clear_log"
                 android:title="@string/clear_log"
                 android:summary="@string/clear_log_summary" />

@@ -95,7 +95,11 @@
     <string name="add_app">Add App</string>
     <string name="new_space">+  New Space</string>
     <string name="space_default_name">Space %1$d</string>
-    <string name="space_empty">No apps in this space yet. Tap + to add one.</string>
+    <string name="space_empty">No apps yet. Use the three-dot menu to add an app.</string>
+    <string name="tn_space_load_failed">Could not load spaces. Tap to retry.</string>
+    <string name="tn_space_deleted">Space deleted.</string>
+    <string name="tn_space_delete_failed">Could not delete space.</string>
+    <string name="tn_space_stop_failed">Could not stop the app.</string>
     <string name="space_menu">Space options</string>
     <string name="rename_space">Rename Space</string>
     <string name="delete_space">Delete Space</string>

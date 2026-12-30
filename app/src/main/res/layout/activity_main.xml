@@ -30,12 +30,19 @@
             <LinearLayout android:id="@+id/spacesList" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="18dp" android:paddingEnd="18dp"/>
         </ScrollView>
         <androidx.fragment.app.FragmentContainerView android:id="@+id/settingsPanel" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone"/>
+        <ProgressBar android:id="@+id/spacesInitialLoading" style="?android:attr/progressBarStyleSmall"
+            android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="28dp" android:indeterminate="true" android:indeterminateTint="@color/accent" android:visibility="gone"/>
+        <TextView android:id="@+id/spacesLoadError" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="top" android:gravity="center" android:padding="20dp"
+            android:text="@string/tn_space_load_failed" android:textColor="@color/ts_text_secondary"
+            android:clickable="true" android:focusable="true" android:visibility="gone"/>
         <TextView android:id="@+id/fab" android:layout_width="wrap_content" android:layout_height="52dp" android:layout_gravity="bottom|end"
             android:layout_marginEnd="18dp" android:layout_marginBottom="10dp" android:paddingStart="16dp" android:paddingEnd="16dp"
             android:gravity="center" android:background="@drawable/tn_primary" android:foreground="?attr/selectableItemBackground"
             android:clickable="true" android:focusable="true" android:text="@string/new_space" android:textSize="14sp" android:textColor="@color/ts_text_primary" android:contentDescription="@string/new_space"/>
     </FrameLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginStart="14dp" android:layout_marginEnd="14dp" android:layout_marginBottom="10dp" android:padding="5dp" android:background="@drawable/tn_nav_background" android:orientation="horizontal">
+    <top.niunaijun.blackboxa.view.main.MotionNavigationBar android:id="@+id/navBar" android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginStart="14dp" android:layout_marginEnd="14dp" android:layout_marginBottom="10dp" android:padding="5dp" android:background="@drawable/tn_nav_background" android:orientation="horizontal">
         <LinearLayout
         android:id="@+id/navHome"
         android:layout_width="0dp"
@@ -78,5 +85,5 @@
         <ImageView android:id="@+id/navSettingsIcon" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/tn_nav_settings" android:tint="@color/ts_text_secondary" android:importantForAccessibility="no"/>
         <TextView android:id="@+id/navSettingsLabel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="@string/tn_settings" android:textColor="@color/ts_text_primary" android:textSize="12sp" android:visibility="gone"/>
     </LinearLayout>
-    </LinearLayout>
+    </top.niunaijun.blackboxa.view.main.MotionNavigationBar>
 </LinearLayout>

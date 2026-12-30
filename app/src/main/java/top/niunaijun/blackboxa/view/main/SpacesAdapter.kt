@@ -16,7 +16,6 @@ import cbfg.rvadapter.RVAdapter
 import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.input.input
 import top.niunaijun.blackboxa.appearance.applyTwinNestInputColors
-import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.bean.AppInfo
@@ -53,9 +52,6 @@ class SpacesAdapter(
         /** The set of spaces may have changed (install / uninstall / delete). */
         fun onSpacesChanged()
 
-        fun showLoading()
-
-        fun hideLoading()
     }
 
     private class SpaceState(val userId: Int) {
@@ -74,6 +70,8 @@ class SpacesAdapter(
          * before the real list arrives.
          */
         var loaded = false
+        var refreshing = false
+        val busy: Boolean get() = viewModel?.spaceOperationInFlight == true
 
         /**
          * Clone-time GMS prompt guard for the current picker session: reset
@@ -107,6 +105,16 @@ class SpacesAdapter(
 
     private val states = mutableMapOf<Int, SpaceState>()
     private var userIds: List<Int> = emptyList()
+    private val pendingUserIds = linkedSetOf<Int>()
+
+    private fun displayedIds() = (userIds + pendingUserIds).distinct()
+    fun pendingSpaceIds() = pendingUserIds.toIntArray()
+
+    fun restorePendingSpaces(ids: IntArray) {
+        pendingUserIds.addAll(ids.toList())
+        ids.forEach { ensureState(it) }
+        notifyDataSetChanged()
+    }
     private var query = ""
 
     fun setQuery(value: String) {
@@ -115,9 +123,10 @@ class SpacesAdapter(
     }
 
     private fun visibleUserIds(): List<Int> {
-        if (query.isEmpty()) return userIds
-        return userIds.filter { id ->
-            val position = userIds.indexOf(id)
+        val ids = displayedIds()
+        if (query.isEmpty()) return ids
+        return ids.filter { id ->
+            val position = ids.indexOf(id)
             displayName(id, position).contains(query, ignoreCase = true) ||
                 states[id]?.items.orEmpty().any {
                     it.name.contains(query, ignoreCase = true) || it.packageName.contains(query, ignoreCase = true)
@@ -132,21 +141,44 @@ class SpacesAdapter(
     }
 
     fun submitSpaces(ids: List<Int>) {
+        val oldVisible = displayedIds()
         userIds = ids
-        states.keys.retainAll(ids.toSet())
-        ids.forEach { ensureState(it) }
-        notifyDataSetChanged()
+        pendingUserIds.removeAll(ids.toSet())
+        // A failed provisional install is removed only after the real Space list returns.
+        pendingUserIds.removeAll(pendingUserIds.filter { states[it]?.busy != true }.toSet())
+        val retained = displayedIds()
+        states.keys.retainAll(retained.toSet())
+        retained.forEach { ensureState(it) }
+        if (oldVisible != retained) notifyDataSetChanged()
     }
 
     /** Load (or reload) the app list of one space. */
-    fun loadSpace(userId: Int) {
-        ensureState(userId).viewModel?.getInstalledApps(userId)
+    fun loadSpace(userId: Int, force: Boolean = false) {
+        val state = ensureState(userId)
+        if (state.refreshing && !force) return
+        state.refreshing = true
+        notifySpaceChanged(userId)
+        state.viewModel?.getInstalledApps(userId)
+    }
+
+    private fun beginOperation(state: SpaceState): Boolean {
+        val model = state.viewModel ?: return false
+        if (model.spaceOperationInFlight) return false
+        model.spaceOperationInFlight = true
+        notifySpaceChanged(state.userId)
+        return true
+    }
+
+    private fun finishOperation(state: SpaceState) {
+        state.viewModel?.spaceOperationInFlight = false
+        notifySpaceChanged(state.userId)
     }
 
     /** Install [source] into a space (used for the add-app picker result). */
     fun installIntoSpace(userId: Int, source: String) {
-        callbacks.showLoading()
         val state = ensureState(userId)
+        if (userId !in userIds && pendingUserIds.add(userId)) notifyDataSetChanged()
+        if (!beginOperation(state)) return
         // A new picker session starts here: allow this clone to raise the
         // GMS prompt once (see SpaceState.gmsPromptHandled).
         state.gmsPromptHandled = false
@@ -157,7 +189,7 @@ class SpacesAdapter(
 
     fun nextNewUserId(): Int {
         var candidate = 0
-        while (userIds.contains(candidate)) candidate++
+        while (displayedIds().contains(candidate)) candidate++
         return candidate
     }
 
@@ -180,20 +212,26 @@ class SpacesAdapter(
         val viewModel = state.viewModel ?: return
         val userId = state.userId
         viewModel.appsLiveData.observe(activity) { list ->
+            if (states[userId] !== state) return@observe
             state.loaded = true
+            state.refreshing = false
             state.items = list ?: emptyList()
             notifySpaceChanged(userId)
         }
         viewModel.resultLiveData.observe(activity) { msg ->
-            if (!msg.isNullOrEmpty()) {
-                callbacks.hideLoading()
-                toast(msg)
-                viewModel.getInstalledApps(userId)
-                // Install/uninstall can create or empty-delete a space.
-                callbacks.onSpacesChanged()
-            }
+            if (states[userId] !== state || msg.isNullOrEmpty()) return@observe
+            // Consume the completion, including after a rotation.
+            viewModel.resultLiveData.value = null
+            val deleting = viewModel.spaceDeletionInFlight
+            viewModel.spaceDeletionInFlight = false
+            finishOperation(state)
+            toast(msg)
+            if (!deleting && userId in userIds) loadSpace(userId, force = true)
+            // Install/uninstall can create or empty-delete a space.
+            callbacks.onSpacesChanged()
         }
         viewModel.cloneSuccessLiveData.observe(activity) { event ->
+            if (states[userId] !== state) return@observe
             if (event != null) {
                 // Consume the event so a re-delivery (observer re-attach,
                 // state recreation) cannot raise the prompt a second time.
@@ -214,10 +252,10 @@ class SpacesAdapter(
             }
         }
         viewModel.launchLiveData.observe(activity) { ok ->
-            callbacks.hideLoading()
-            if (ok == false) {
-                toast(R.string.start_fail)
-            }
+            if (states[userId] !== state || ok == null) return@observe
+            viewModel.launchLiveData.value = null
+            finishOperation(state)
+            if (!ok) toast(R.string.start_fail)
         }
         viewModel.updateSortLiveData.observe(activity) { changed ->
             if (changed == true) {
@@ -232,7 +270,7 @@ class SpacesAdapter(
             notifyDataSetChanged()
             return
         }
-        val index = userIds.indexOf(userId)
+        val index = displayedIds().indexOf(userId)
         if (index >= 0) notifyItemChanged(index)
     }
 
@@ -253,14 +291,13 @@ class SpacesAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val id = visibleUserIds().getOrNull(position) ?: return
-        if (holder is SpaceVH) bindSpace(holder, id, userIds.indexOf(id))
+        if (holder is SpaceVH) bindSpace(holder, id, displayedIds().indexOf(id))
     }
 
     private fun bindSpace(holder: SpaceVH, userId: Int, position: Int) {
         val state = ensureState(userId)
         holder.binding.spaceBadge.text = (position + 1).toString()
         holder.binding.spaceName.text = displayName(userId, position)
-        holder.binding.spaceAdd.setOnClickListener { callbacks.onAddApp(userId) }
         holder.binding.spaceMenu.setOnClickListener { view ->
             showSpaceMenu(view, userId, position)
         }
@@ -297,10 +334,12 @@ class SpacesAdapter(
         // AND the space is really empty. Before the first load items is
         // empty too, and showing "No apps" then is wrong (it flashes on
         // every cold start before the real list arrives).
-        holder.binding.spaceLoading.visibility =
-                if (!state.loaded) View.VISIBLE else View.GONE
+        val loading = state.busy || state.refreshing || !state.loaded
+        val showInHeader = loading && state.items.isNotEmpty()
+        holder.binding.spaceOperationLoading.visibility = if (showInHeader) View.VISIBLE else View.GONE
+        holder.binding.spaceLoading.visibility = if (loading && !showInHeader) View.VISIBLE else View.GONE
         holder.binding.spaceEmpty.visibility =
-                if (state.loaded && state.items.isEmpty()) View.VISIBLE else View.GONE
+                if (!loading && state.items.isEmpty()) View.VISIBLE else View.GONE
         grid.visibility = if (state.items.isEmpty()) View.GONE else View.VISIBLE
     }
 
@@ -308,8 +347,7 @@ class SpacesAdapter(
         val userId = state.userId
         val adapter = RVAdapter<AppInfo>(activity, AppsAdapter())
         adapter.setItemClickListener { _, data, _ ->
-            callbacks.showLoading()
-            state.viewModel?.launchApk(data.packageName, userId)
+            if (beginOperation(state)) state.viewModel?.launchApk(data.packageName, userId)
         }
         adapter.setItemLongClickListener { view, data, _ ->
             showAppMenu(view, state, data)
@@ -383,6 +421,7 @@ class SpacesAdapter(
     }
 
     private fun showAppMenu(anchor: View, state: SpaceState, data: AppInfo) {
+        if (state.busy) return
         val userId = state.userId
         state.pendingMenu = PopupMenu(activity, anchor).also { menu ->
             menu.inflate(R.menu.app_menu)
@@ -396,8 +435,7 @@ class SpacesAdapter(
                                     R.string.uninstall_app,
                                     activity.getString(R.string.uninstall_app_hint, data.name)
                             ) {
-                                callbacks.showLoading()
-                                state.viewModel?.unInstall(data.packageName, userId)
+                                if (beginOperation(state)) state.viewModel?.unInstall(data.packageName, userId)
                             }
                         }
                     }
@@ -406,8 +444,7 @@ class SpacesAdapter(
                                 R.string.app_clear,
                                 activity.getString(R.string.app_clear_hint, data.name)
                         ) {
-                            callbacks.showLoading()
-                            state.viewModel?.clearApkData(data.packageName, userId)
+                            if (beginOperation(state)) state.viewModel?.clearApkData(data.packageName, userId)
                         }
                     }
                     R.id.app_stop -> {
@@ -415,11 +452,8 @@ class SpacesAdapter(
                                 R.string.app_stop,
                                 activity.getString(R.string.app_stop_hint, data.name)
                         ) {
-                            try {
-                                BlackBoxCore.get().stopPackage(data.packageName, userId)
-                                toast(activity.getString(R.string.is_stop, data.name))
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error stopping app: ${e.message}")
+                            if (beginOperation(state)) {
+                                state.viewModel?.stopApk(data.packageName, data.name, userId)
                             }
                         }
                     }
@@ -436,9 +470,13 @@ class SpacesAdapter(
     private fun showSpaceMenu(anchor: View, userId: Int, position: Int) {
         PopupMenu(activity, anchor).also { menu ->
             menu.inflate(R.menu.space_menu)
+            // Keep the menu usable, but avoid overlapping mutations within one Space.
+            val busy = states[userId]?.busy == true
+            menu.menu.findItem(R.id.space_add_app).isEnabled = !busy
+            menu.menu.findItem(R.id.space_delete).isEnabled = !busy
             menu.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    R.id.space_add_app -> callbacks.onAddApp(userId)
+                    R.id.space_add_app -> if (states[userId]?.busy != true) callbacks.onAddApp(userId)
                     R.id.space_rename -> showRenameDialog(userId, position)
                     R.id.space_delete -> {
                         confirmDialog(
@@ -448,17 +486,10 @@ class SpacesAdapter(
                                         displayName(userId, position)
                                 )
                         ) {
-                            try {
-                                BlackBoxCore.get().deleteUser(userId)
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error deleting space: ${e.message}")
+                            val state = ensureState(userId)
+                            if (beginOperation(state)) {
+                                state.viewModel?.deleteSpace(userId)
                             }
-                            AppManager.mRemarkSharedPreferences.edit {
-                                remove("Remark$userId")
-                                remove("AppList$userId")
-                            }
-                            states.remove(userId)
-                            callbacks.onSpacesChanged()
                         }
                     }
                 }

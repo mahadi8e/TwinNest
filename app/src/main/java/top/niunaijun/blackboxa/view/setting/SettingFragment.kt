@@ -7,6 +7,11 @@ import android.text.InputType
 import android.util.Log
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.preference.Preference
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import com.afollestad.materialdialogs.MaterialDialog
@@ -343,64 +348,58 @@ class SettingFragment : PreferenceFragmentCompat() {
      * uploads anything; the user chooses where to share the file.
      */
     private fun initExportLog() {
-        val pref: Preference = (findPreference("export_log")!!)
+        val pref = findPreference<BusyPreference>("export_log") ?: return
         pref.setOnPreferenceClickListener {
-            exportLog()
+            exportLog(pref)
             true
         }
     }
 
-    /** Runs the export off the main thread (logcat + file I/O block). */
-    private fun exportLog() {
+    /** Only the affected Settings row shows progress; the rest stays usable. */
+    private fun exportLog(pref: BusyPreference) {
+        if (pref.busy || findPreference<BusyPreference>("clear_log")?.busy == true) return
         val ctx = requireContext().applicationContext
-        Thread {
-            val file = LogExporter.export(ctx)
+        pref.updateBusy(true)
+        lifecycleScope.launch {
             try {
-                requireActivity().runOnUiThread {
-                    if (file == null) {
-                        toast(R.string.export_log_failed)
-                        return@runOnUiThread
-                    }
-                    if (!LogExporter.share(ctx, file)) {
-                        toast(R.string.export_log_failed)
-                    }
-                }
+                val file = withContext(Dispatchers.IO) { LogExporter.export(ctx) }
+                if (file == null || !LogExporter.share(ctx, file)) toast(R.string.export_log_failed)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                Log.e(TAG, "Error showing export result: ${e.message}")
+                Log.e(TAG, "Error exporting log", e)
+                toast(R.string.export_log_failed)
+            } finally {
+                pref.updateBusy(false)
             }
-        }.start()
+        }
     }
 
-    /**
-     * TwinSpace, 2026-11-28: "Clear log" (see LogExporter.clear).
-     * Md asked for it because the exported log file keeps growing
-     * (the crash buffer holds hours of old crashes) and a big file
-     * is hard to upload. Tapping it wipes the log buffer and deletes
-     * the previously exported files, so the next export is small and
-     * only has fresh lines. Use it right before reproducing a
-     * problem, then Export log.
-     */
     private fun initClearLog() {
-        val pref: Preference = (findPreference("clear_log")!!)
+        val pref = findPreference<BusyPreference>("clear_log") ?: return
         pref.setOnPreferenceClickListener {
-            clearLog()
+            clearLog(pref)
             true
         }
     }
 
-    /** Runs the clear off the main thread (logcat + file I/O block). */
-    private fun clearLog() {
+    private fun clearLog(pref: BusyPreference) {
+        if (pref.busy || findPreference<BusyPreference>("export_log")?.busy == true) return
         val ctx = requireContext().applicationContext
-        Thread {
-            val cleared = LogExporter.clear(ctx)
+        pref.updateBusy(true)
+        lifecycleScope.launch {
             try {
-                requireActivity().runOnUiThread {
-                    toast(if (cleared) R.string.clear_log_done else R.string.clear_log_failed)
-                }
+                val cleared = withContext(Dispatchers.IO) { LogExporter.clear(ctx) }
+                toast(if (cleared) R.string.clear_log_done else R.string.clear_log_failed)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                Log.e(TAG, "Error showing clear result: ${e.message}")
+                Log.e(TAG, "Error clearing log", e)
+                toast(R.string.clear_log_failed)
+            } finally {
+                pref.updateBusy(false)
             }
-        }.start()
+        }
     }
 
     override fun onResume() {

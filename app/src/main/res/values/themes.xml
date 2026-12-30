@@ -1,5 +1,6 @@
 <resources>
     <style name="Theme.BlackBox" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/TwinNestActivityMotion</item>
         <item name="tnBackground">#141824</item>
         <item name="tnSurface">#202638</item>
         <item name="tnControl">#30374A</item>
