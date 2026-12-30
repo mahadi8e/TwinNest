@@ -2,25 +2,20 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
         xmlns:app="http://schemas.android.com/apk/res-auto">
 
-
-
     <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_appearance_category">
         <Preference app:iconSpaceReserved="false" android:key="appearance_center" android:title="@string/tn_appearance_title" android:summary="@string/tn_appearance_summary" />
     </PreferenceCategory>
+
     <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_permissions_category">
         <Preference app:iconSpaceReserved="false" android:key="permissions_center" android:title="@string/tn_permissions" android:summary="@string/tn_permissions_summary" />
+
+        <SwitchPreferenceCompat app:iconSpaceReserved="false"
+                app:key="disable_flag_secure"
+                app:title="@string/disable_flag_secure"
+                app:summary="@string/disable_flag_secure_summary" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/other">
-
-        <SwitchPreferenceCompat app:iconSpaceReserved="false"
-                app:key="root_hide"
-                app:title="@string/hide_root" />
-
-        <SwitchPreferenceCompat app:iconSpaceReserved="false"
-                app:key="daemon_enable"
-                app:title="@string/daemon_enable" />
-
+    <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_settings_network_category">
         <SwitchPreferenceCompat app:iconSpaceReserved="false"
                 app:key="use_vpn_network"
                 app:title="@string/use_vpn_network"
@@ -40,30 +35,28 @@
                 android:key="fake_location"
                 android:title="@string/fake_location_setting"
                 android:summary="@string/fake_location_summary" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_settings_runtime_category">
+        <SwitchPreferenceCompat app:iconSpaceReserved="false"
+                app:key="root_hide"
+                app:title="@string/hide_root" />
 
         <SwitchPreferenceCompat app:iconSpaceReserved="false"
-                app:key="disable_flag_secure"
-                app:title="@string/disable_flag_secure"
-                app:summary="@string/disable_flag_secure_summary" />
+                app:key="daemon_enable"
+                app:title="@string/daemon_enable" />
+    </PreferenceCategory>
 
-        <!-- TwinSpace, 2026-11-28: debug-only. SettingFragment hides
-             this when BuildConfig.DEBUG is false, so the release APK
-             never shows it. -->
+    <PreferenceCategory app:iconSpaceReserved="false" app:title="@string/tn_settings_diagnostics_category">
         <top.niunaijun.blackboxa.view.setting.BusyPreference app:iconSpaceReserved="false"
                 android:key="export_log"
                 android:title="@string/export_log"
                 android:summary="@string/export_log_summary" />
 
-        <!-- TwinSpace, 2026-11-28: "Clear log". Md asked for it:
-             the exported log file keeps growing (the crash buffer
-             holds hours of old crashes) and a big file is hard to
-             upload. Tapping it wipes the log buffer and deletes the
-             previously exported files, so the next export is small. -->
         <top.niunaijun.blackboxa.view.setting.BusyPreference app:iconSpaceReserved="false"
                 android:key="clear_log"
                 android:title="@string/clear_log"
                 android:summary="@string/clear_log_summary" />
-
     </PreferenceCategory>
 
 </PreferenceScreen>
