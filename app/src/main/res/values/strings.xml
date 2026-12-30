@@ -132,5 +132,7 @@
     <string name="tn_permissions_summary">Manage all shared phone permissions</string>
     <string name="tn_permissions_notice">Permissions apply to TwinNest and all Spaces. Change access in Android settings; some features may stop working if access is removed.</string>
     <string name="tn_permissions_back">Back</string>
+    <string name="tn_move_earlier">Move earlier</string>
+    <string name="tn_move_later">Move later</string>
 </resources>
 
