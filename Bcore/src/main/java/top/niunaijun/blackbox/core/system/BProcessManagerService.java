@@ -61,12 +61,12 @@ public class BProcessManagerService implements ISystemService {
             if (bpid == -1) {
                 app = bProcess.get(processName);
                 if (app != null) {
-                    if (app.initLock != null) {
-                        app.initLock.block();
-                    }
-                    if (app.bActivityThread != null) {
-                        return app;
-                    }
+                    if (app.hasLiveClient()) return app;
+                    // All process creation runs under mProcessLock. Never wait
+                    // indefinitely for an old, already failed initialization.
+                    detachCurrentRecordLocked(app);
+                    bProcess = mProcessMap.get(buid);
+                    if (bProcess == null) bProcess = new HashMap<>();
                 }
                 bpid = getUsingBPidL();
                 Slog.d(TAG, "init bUid = " + buid + ", bPid = " + bpid);
@@ -86,17 +86,23 @@ public class BProcessManagerService implements ISystemService {
             app.callingBUid = getBUidByPidOrPackageName(callingPid, packageName);
             app.userId = userId;
 
-            bProcess.put(processName, app);
-            mPidsSelfLocked.add(app);
-
             synchronized (mProcessMap) {
+                bProcess.put(processName, app);
                 mProcessMap.put(buid, bProcess);
             }
-            if (!initAppProcessL(app)) {
-                
-                Log.e("TwinSpaceLaunch", "startProcessLocked: initAppProcessL FAILED pkg=" + packageName + " bpid=" + bpid + " buid=" + buid);
-                bProcess.remove(processName);
-                mPidsSelfLocked.remove(app);
+            synchronized (mPidsSelfLocked) {
+                mPidsSelfLocked.add(app);
+            }
+            boolean initialized = false;
+            try {
+                initialized = initAppProcessL(app);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Client initialization failed", e);
+            }
+            if (!initialized) {
+                Log.e("TwinSpaceLaunch", "startProcessLocked: client initialization failed");
+                detachCurrentRecordLocked(app);
+                app.initLock.open();
                 app = null;
             } else {
                 app.pid = getPid(BlackBoxCore.getContext(), ProxyManifest.getProcessName(app.bpid));
@@ -162,53 +168,66 @@ public class BProcessManagerService implements ISystemService {
         if (appThread == null || !appThread.isBinderAlive()) {
             return false;
         }
-        attachClientL(record, appThread);
+        if (!attachClientL(record, appThread)) return false;
 
         createProc(record);
         return true;
     }
 
-    private void attachClientL(final ProcessRecord app, final IBinder appThread) {
+    private boolean attachClientL(final ProcessRecord app, final IBinder appThread) {
         IBActivityThread activityThread = IBActivityThread.Stub.asInterface(appThread);
-        if (activityThread == null) {
-            app.kill();
-            return;
-        }
+        if (activityThread == null) return false;
+        IBinder.DeathRecipient death = () -> onProcessDie(app);
+        boolean linked = false;
+        boolean ready = false;
         try {
-            appThread.linkToDeath(new IBinder.DeathRecipient() {
-                @Override
-                public void binderDied() {
-                    Log.d(TAG, "App Died: " + app.processName);
-                    appThread.unlinkToDeath(this, 0);
-                    onProcessDie(app);
-                }
-            }, 0);
-        } catch (RemoteException e) {
-            e.printStackTrace();
-        }
-        app.bActivityThread = activityThread;
-        try {
+            appThread.linkToDeath(death, 0);
+            linked = true;
+            app.bActivityThread = activityThread;
             app.appThread = ApplicationThreadCompat.asInterface(activityThread.getActivityThread());
-        } catch (RemoteException e) {
-            e.printStackTrace();
+            ready = app.hasLiveClient();
+            return ready;
+        } catch (RemoteException | RuntimeException e) {
+            Log.w(TAG, "Client attach failed", e);
+            return false;
+        } finally {
+            if (!ready) {
+                app.bActivityThread = null;
+                app.appThread = null;
+                if (linked) {
+                    try { appThread.unlinkToDeath(death, 0); }
+                    catch (RuntimeException ignored) {}
+                }
+            }
+            app.initLock.open();
         }
-        app.initLock.open();
+    }
+
+    /** Remove only the exact generation, never a replacement sharing its key. */
+    private boolean detachCurrentRecordLocked(ProcessRecord record) {
+        boolean owned;
+        synchronized (mProcessMap) {
+            Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
+            owned = ProcessGeneration.removeIfCurrent(process, record.processName, record);
+            if (owned && process.isEmpty()) mProcessMap.remove(record.buid);
+        }
+        synchronized (mPidsSelfLocked) {
+            mPidsSelfLocked.removeIf(candidate -> candidate == record);
+            if (owned && mPidsSelfLocked.stream().noneMatch(candidate -> candidate.bpid == record.bpid)) {
+                removeProc(record);
+            }
+        }
+        return owned;
     }
 
     public void onProcessDie(ProcessRecord record) {
         synchronized (mProcessLock) {
-            record.kill();
-            Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
-            if (process != null) {
-                process.remove(record.processName);
-                if (process.isEmpty()) {
-                    mProcessMap.remove(record.buid);
-                }
+            // Binder death already means the old endpoint is unavailable. Do not
+            // kill a PID which might have been reused by a new process.
+            if (!detachCurrentRecordLocked(record)) return;
+            if (!mProcessMap.containsKey(record.buid)) {
+                BNotificationManagerService.get().deletePackageNotification(record.getPackageName(), record.userId);
             }
-            mPidsSelfLocked.remove(record);
-
-            removeProc(record);
-            BNotificationManagerService.get().deletePackageNotification(record.getPackageName(), record.userId);
         }
     }
 
