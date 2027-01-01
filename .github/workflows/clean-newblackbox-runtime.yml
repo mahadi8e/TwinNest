@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      LAB_RUNNER: ${{ runner.environment }}
       ANDROID_SERIAL: emulator-5554
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +45,8 @@ jobs:
           packages: platform-tools
       - name: Boot disposable API 36 emulator and test owned probe
         shell: bash
+        env:
+          LAB_RUNNER: ${{ runner.environment }}
         run: |
           set -euo pipefail
           [[ "$LAB_RUNNER" == github-hosted ]]
