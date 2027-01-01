@@ -60,9 +60,11 @@ jobs:
             sudo chmod g+rw /dev/kvm
           fi
           sdkmanager --install 'platform-tools' 'emulator' 'build-tools;36.0.0' "$image" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -c 1500 "$RUNNER_TEMP/sdk.log"; exit 1; }
-          mapfile -t hosts < <(find "$RUNNER_TEMP/twin-runtime" -type f -name 'TwinSpace_*debug.apk')
+          mapfile -t hosts < <(find "$RUNNER_TEMP/twin-runtime" -type f -name 'TwinNest_*debug.apk')
           mapfile -t probes < <(find "$RUNNER_TEMP/twin-runtime" -type f -name 'TwinNest-Permission-Probe.apk')
-          [[ ${#hosts[@]} == 1 && ${#probes[@]} == 1 ]]
+          echo "APK candidates: host=${#hosts[@]}, probe=${#probes[@]}"
+          [[ ${#hosts[@]} == 1 && ${#probes[@]} == 1 ]] || { echo "Expected host and probe APKs not found"; exit 1; }
+          echo "Verifying APK signatures"
           apksigner verify "${hosts[0]}"
           apksigner verify "${probes[0]}"
           aapt dump badging "${hosts[0]}" | grep "^package: name='com.twinspace.cloner' versionCode='412'"
