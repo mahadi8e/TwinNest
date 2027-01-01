@@ -34,4 +34,9 @@ public abstract class ClientConfiguration {
     public boolean requestInstallPackage(File file, int userId) {
         return false;
     }
+
+    
+    public String getLogSenderChatId() {
+        return null; // TwinNest does not send logs to an external service.
+    }
 }

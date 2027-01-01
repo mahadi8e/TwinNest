@@ -6,15 +6,13 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.R;
 import top.niunaijun.blackbox.utils.Slog;
+import android.util.Log;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.view.animation.OvershootInterpolator;
@@ -27,9 +25,6 @@ public class LauncherActivity extends Activity {
     public static final String KEY_PKG = "launch_pkg";
     public static final String KEY_USER_ID = "launch_user_id";
     private boolean isRunning = false;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private Runnable launchTimeoutRunnable;
-    private Thread launchThread;
 
     public static void launch(Intent intent, int userId) {
         try {
@@ -38,11 +33,7 @@ public class LauncherActivity extends Activity {
             
             splash.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             splash.putExtra(LauncherActivity.KEY_INTENT, intent);
-            String target = intent.getPackage();
-            if (target == null && intent.getComponent() != null) {
-                target = intent.getComponent().getPackageName();
-            }
-            splash.putExtra(LauncherActivity.KEY_PKG, target);
+            splash.putExtra(LauncherActivity.KEY_PKG, intent.getPackage());
             splash.putExtra(LauncherActivity.KEY_USER_ID, userId);
             BlackBoxCore.getContext().startActivity(splash);
             Slog.d(TAG, "LauncherActivity.launch() called for package: " + intent.getPackage());
@@ -131,24 +122,6 @@ public class LauncherActivity extends Activity {
             }
             
             
-
-            // TwinSpace, 2026-11-27: the splash used to hang forever when
-            // the guest activity could not start (e.g. Chrome — its
-            // activity is not in the virtual PM, so startActivityLocked
-            // returns 0 silently and no guest ever comes to front to
-            // pause this splash). If nothing has paused this splash
-            // after 6 s, the launch failed: tell the user and close the
-            // splash instead of leaving a white screen forever.
-            launchTimeoutRunnable = () -> {
-                if (!isRunning) {
-                    Slog.e(TAG, "Launch timed out for " + packageName + " — guest never started");
-                    try {
-                        Toast.makeText(LauncherActivity.this, R.string.launch_failed, Toast.LENGTH_LONG).show();
-                    } catch (Exception ignored) { }
-                    finish();
-                }
-            };
-            mainHandler.postDelayed(launchTimeoutRunnable, 6000);
             launchAppAsync(launchIntent, userId);
             
         } catch (Exception e) {
@@ -201,37 +174,37 @@ public class LauncherActivity extends Activity {
 
     
     private void launchAppAsync(final Intent launchIntent, final int userId) {
-        launchThread = new Thread(() -> {
-            if (BlackBoxCore.getBActivityManager().tryStartActivity(launchIntent, userId)) {
-                Slog.d(TAG, "Activity dispatch submitted");
-                return;
+        new Thread(() -> {
+            try {
+                Slog.d(TAG, "Starting app launch in background thread");
+                
+                
+                Thread.sleep(100);
+                
+                
+                BlackBoxCore.getBActivityManager().startActivity(launchIntent, userId);
+                
+                Slog.d(TAG, "App launch initiated successfully");
+            } catch (Exception e) {
+                Slog.e(TAG, "Error launching app", e);
+                
+                
+                runOnUiThread(() -> {
+                    try {
+                        
+                        Slog.e(TAG, "Failed to launch app: " + e.getMessage());
+                    } catch (Exception uiException) {
+                        Slog.e(TAG, "Error showing error message", uiException);
+                    }
+                });
             }
-            runOnUiThread(() -> {
-                if (isRunning || isFinishing() || isDestroyed()) return;
-                mainHandler.removeCallbacks(launchTimeoutRunnable);
-                Slog.e(TAG, "Activity dispatch unavailable");
-                Toast.makeText(this, R.string.launch_failed, Toast.LENGTH_LONG).show();
-                finish();
-            });
-        }, "AppLaunchThread");
-        launchThread.start();
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (launchTimeoutRunnable != null) mainHandler.removeCallbacks(launchTimeoutRunnable);
-        if (launchThread != null) launchThread.interrupt();
-        super.onDestroy();
+        }, "AppLaunchThread").start();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         isRunning = true;
-        if (launchThread != null) launchThread.interrupt();
-        // A guest activity came to front, so the launch worked — cancel
-        // the timeout that would otherwise close this splash as failed.
-        if (launchTimeoutRunnable != null) mainHandler.removeCallbacks(launchTimeoutRunnable);
     }
 
     @Override

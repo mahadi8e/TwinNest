@@ -7,7 +7,6 @@ import android.content.pm.PackageManager;
 import android.os.Environment;
 import android.os.Process;
 import android.text.TextUtils;
-import android.util.Log;
 
 import java.io.File;
 import java.util.HashMap;
@@ -50,13 +49,7 @@ public class IOCore {
         if (!redirectFile.exists()) {
             FileUtils.mkdirs(redirectPath);
         }
-        if (NativeCore.isLoaded()) {
-            try {
-                NativeCore.addIORule(origPath, redirectPath);
-            } catch (Throwable t) {
-                Log.e("TwinSpaceLaunch", "IOCore: addIORule FAILED for " + origPath + ": " + t);
-            }
-        }
+        NativeCore.addIORule(origPath, redirectPath);
     }
 
     public void addBlackRedirect(String path) {
@@ -161,15 +154,7 @@ public class IOCore {
         for (String s : blackRule) {
             get().addBlackRedirect(s);
         }
-        if (NativeCore.isLoaded()) {
-            try {
-                NativeCore.enableIO();
-            } catch (Throwable t) {
-                Log.e("TwinSpaceLaunch", "IOCore: NativeCore.enableIO FAILED (IO redirect off): " + t);
-            }
-        } else {
-            Log.e("TwinSpaceLaunch", "IOCore: NativeCore.enableIO skipped, libblackbox not loaded (IO redirect off)");
-        }
+        NativeCore.enableIO();
     }
 
     private void hideRoot(Map<String, String> rule) {

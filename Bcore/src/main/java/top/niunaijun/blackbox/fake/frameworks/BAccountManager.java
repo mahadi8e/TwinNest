@@ -1,7 +1,6 @@
 package top.niunaijun.blackbox.fake.frameworks;
 
 import android.accounts.Account;
-import android.accounts.AccountManager;
 import android.accounts.AuthenticatorDescription;
 import android.accounts.IAccountManagerResponse;
 import android.os.Bundle;
@@ -206,42 +205,20 @@ public class BAccountManager extends BlackManager<IBAccountManagerService> {
     public void addAccount(IAccountManagerResponse response, String accountType,
                     String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch,
                     Bundle options) {
-        IBAccountManagerService service = getService();
-        if (service != null) {
-            try {
-                service.addAccount(response, accountType, authTokenType, requiredFeatures,
-                        expectActivityLaunch, options, BActivityThread.getUserId());
-                return;
-            } catch (RemoteException disconnected) {
-                // Do not replay a non-idempotent account operation.
-            }
+        try {
+            getService().addAccount(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, BActivityThread.getUserId());
+        } catch (RemoteException e) {
+            e.printStackTrace();
         }
-        reportServiceUnavailable(response);
     }
 
     public void addAccountAsUser(IAccountManagerResponse response, String accountType,
                           String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch,
                           Bundle options) {
-        IBAccountManagerService service = getService();
-        if (service != null) {
-            try {
-                service.addAccountAsUser(response, accountType, authTokenType, requiredFeatures,
-                        expectActivityLaunch, options, BActivityThread.getUserId());
-                return;
-            } catch (RemoteException disconnected) {
-                // Do not replay a non-idempotent account operation.
-            }
-        }
-        reportServiceUnavailable(response);
-    }
-
-    private static void reportServiceUnavailable(IAccountManagerResponse response) {
-        if (response == null) return;
         try {
-            response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
-                    "Space account service unavailable. Reopen the Space and retry.");
-        } catch (RemoteException callerGone) {
-            // Both ends disconnected. No receiver remains to notify.
+            getService().addAccountAsUser(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, BActivityThread.getUserId());
+        } catch (RemoteException e) {
+            e.printStackTrace();
         }
     }
 

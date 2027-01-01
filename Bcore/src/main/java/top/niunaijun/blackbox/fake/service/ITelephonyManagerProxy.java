@@ -128,15 +128,9 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             if (BLocationManager.isFakeLocationEnable()) {
-                // TwinSpace, 2026-11-27: NEVER return List<BCell> here.
-                // BCell is a plain Parcelable, not a CellInfo, so a guest
-                // iterating the result threw ClassCastException. Returning
-                // null is contract-valid (TelephonyManager.getAllCellInfo()
-                // may return null) and matches getNeighboringCellInfo
-                // below. The fake operator/country is still reported via
-                // the VirtualSpoof system properties and
-                // getNetworkCountryIsoForPhone.
-                return null;
+                List<BCell> cell = BLocationManager.get().getAllCell(BActivityThread.getUserId(), BActivityThread.getAppPackageName());
+                
+                return cell;
             }
             try {
                 return method.invoke(who, args);
@@ -152,20 +146,6 @@ public class ITelephonyManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             Log.d(TAG, "getNetworkOperator");
             return method.invoke(who, args);
-        }
-    }
-
-    @ProxyMethod("getNetworkCountryIsoForPhone")
-    public static class GetNetworkCountryIsoForPhone extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            // Report the USA as the network country, matching the USA VPN
-            // and the fake location (default California). This is the one
-            // operator/country value served by the telephony binder, so it
-            // can be overridden here. The SIM operator name/number is
-            // spoofed separately via VirtualSpoof system properties
-            // (gsm.sim.operator.* / gsm.operator.* -> T-Mobile, 310260).
-            return "us";
         }
     }
 

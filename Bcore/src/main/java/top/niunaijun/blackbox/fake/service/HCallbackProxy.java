@@ -34,8 +34,6 @@ import top.niunaijun.blackbox.fake.hook.IInjectHook;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
 import top.niunaijun.blackbox.proxy.record.ProxyActivityRecord;
 import top.niunaijun.blackbox.utils.Slog;
-import top.niunaijun.blackbox.utils.PermissionTrace;
-import top.niunaijun.blackbox.utils.compat.ClientTransactionCompat;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 
 
@@ -66,7 +64,7 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
     @Override
     public boolean isBadEnv() {
         Handler.Callback hCallback = getHCallback();
-        return hCallback != this;
+        return hCallback != null && hCallback != this;
     }
 
     @Override
@@ -79,7 +77,6 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
                             getH().sendMessageAtFrontOfQueue(Message.obtain(msg));
                             return true;
                         }
-                        tracePermissionResults(msg.obj);
                     }
                 } else {
                     if (msg.what == BRActivityThreadH.get().LAUNCH_ACTIVITY()) {
@@ -104,40 +101,19 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
     }
 
     private Object getLaunchActivityItem(Object clientTransaction) {
-        List<?> items = ClientTransactionCompat.items(clientTransaction);
-        if (items == null) {
-            // Keep the established reflection bridge on old releases.
-            items = BRClientTransaction.get(clientTransaction).mActivityCallbacks();
+        List<Object> mActivityCallbacks = BRClientTransaction.get(clientTransaction).mActivityCallbacks();
+
+        if (mActivityCallbacks == null) {
+            Slog.e(TAG, "mActivityCallbacks is null for clientTransaction: " + clientTransaction);
+            return null;
         }
-        if (items == null) return null; // e.g. a destroy-only transaction.
-        for (Object obj : items) {
-            if (obj != null && BRLaunchActivityItem.getRealClass().getName().equals(obj.getClass().getName())) {
+
+        for (Object obj : mActivityCallbacks) {
+            if (BRLaunchActivityItem.getRealClass().getName().equals(obj.getClass().getCanonicalName())) {
                 return obj;
             }
         }
         return null;
-    }
-
-    private void tracePermissionResults(Object transaction) {
-        try {
-            List<?> items = ClientTransactionCompat.items(transaction);
-            if (items == null) return;
-            for (Object item : items) {
-                if (item == null || !"android.app.servertransaction.ActivityResultItem".equals(item.getClass().getName())) continue;
-                Object results = ClientTransactionCompat.read(item, null, "mResultInfoList");
-                if (!(results instanceof List)) continue;
-                for (Object result : (List<?>) results) {
-                    Object who = ClientTransactionCompat.read(result, null, "mResultWho");
-                    if (!(who instanceof String) || !((String) who).startsWith("@android:requestPermissions:")) continue;
-                    Object data = ClientTransactionCompat.read(result, null, "mData");
-                    Object code = ClientTransactionCompat.read(result, null, "mRequestCode");
-                    PermissionTrace.result(data instanceof Intent ? (Intent) data : null,
-                            code instanceof Integer ? (Integer) code : -1);
-                }
-            }
-        } catch (RuntimeException | LinkageError ignored) {
-            // Diagnostics must never consume or interrupt Android's transaction.
-        }
     }
 
     private boolean handleLaunchActivity(Object client) {
@@ -156,9 +132,7 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         IBinder token;
         if (BuildCompat.isPie()) {
             intent = BRLaunchActivityItem.get(r).mIntent();
-            Object itemToken = ClientTransactionCompat.token(client, r);
-            token = itemToken instanceof IBinder ? (IBinder) itemToken
-                    : BRClientTransaction.get(client).mActivityToken();
+            token = BRClientTransaction.get(client).mActivityToken();
         } else {
             ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(r);
             intent = clientRecordContext.intent();
@@ -171,10 +145,6 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         ProxyActivityRecord stubRecord = ProxyActivityRecord.create(intent);
         ActivityInfo activityInfo = stubRecord.mActivityInfo;
         if (activityInfo != null) {
-            if (token == null) {
-                Log.w("TS_BOOT", "Guest launch missing activity token");
-                return false;
-            }
             if (BActivityThread.getAppConfig() == null) {
                 BlackBoxCore.getBActivityManager().restartProcess(activityInfo.packageName, activityInfo.processName, stubRecord.mUserId);
 

@@ -226,6 +226,9 @@ class BlackBoxLoader {
                                     }
                                 }
 
+                                // Never upload crash logs to an upstream external chat.
+                                override fun getLogSenderChatId(): String? = null
+
                                 override fun isHideRoot(): Boolean {
                                     return try {
                                         mHideRoot

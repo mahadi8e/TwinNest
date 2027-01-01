@@ -1,0 +1,50 @@
+name: Clean NewBlackbox test build
+
+on:
+  push:
+    branches: [codex/clean-newblackbox]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clean-engine-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned upstream for source verification
+        uses: actions/checkout@v4
+        with:
+          repository: ALEX5402/NewBlackbox
+          ref: 89b59836c66f173756a4ae258cf379a957649820
+          path: .upstream-check
+          persist-credentials: false
+      - name: Verify engine provenance and host source checks
+        run: |
+          python3 tools/check_clean_newblackbox.py .upstream-check
+          python3 tools/check_permissions.py
+          python3 tools/check-twinnest-appearance.py
+          python3 tools/check_twinnest_motion.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.13846066"
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Build owned permission probe
+        run: bash tools/permission-probe/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TwinNest-clean-NewBlackbox-debug
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            tools/permission-probe/out/TwinNest-Permission-Probe.apk
+          if-no-files-found: error

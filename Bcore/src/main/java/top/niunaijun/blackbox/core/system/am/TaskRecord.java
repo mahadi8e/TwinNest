@@ -20,7 +20,12 @@ public class TaskRecord {
     }
 
     public boolean needNewTask() {
-        return getTopActivityRecord() == null;
+        for (ActivityRecord activity : activities) {
+            if (!activity.finished) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public void addTopActivity(ActivityRecord record) {
@@ -34,7 +39,7 @@ public class TaskRecord {
     public ActivityRecord getTopActivityRecord() {
         for (int i = activities.size() - 1; i >= 0; i--) {
             ActivityRecord activityRecord = activities.get(i);
-            if (activityRecord.isUsable()) {
+            if (!activityRecord.finished) {
                 return activityRecord;
             }
         }

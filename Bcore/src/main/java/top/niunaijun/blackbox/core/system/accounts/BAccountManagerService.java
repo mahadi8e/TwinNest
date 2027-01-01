@@ -13,7 +13,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
@@ -33,7 +32,6 @@ import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.Log;
 import android.util.Xml;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.core.util.AtomicFile;
@@ -66,8 +64,6 @@ import top.niunaijun.blackbox.core.system.ProcessRecord;
 import top.niunaijun.blackbox.core.system.pm.BPackageManagerService;
 import top.niunaijun.blackbox.core.system.pm.PackageMonitor;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
-import top.niunaijun.blackbox.core.system.user.BUserInfo;
-import top.niunaijun.blackbox.core.system.user.BUserManagerService;
 import top.niunaijun.blackbox.utils.ArrayUtils;
 import top.niunaijun.blackbox.utils.CloseUtils;
 import top.niunaijun.blackbox.utils.FileUtils;
@@ -78,10 +74,6 @@ import top.niunaijun.blackbox.utils.compat.AccountManagerCompat;
 @SuppressLint("InlinedApi")
 public class BAccountManagerService extends IBAccountManagerService.Stub implements ISystemService , PackageMonitor {
     private static final String TAG = "AccountManagerService";
-    // TwinSpace, 2026-11-27: step-by-step trace tag for the Google
-    // sign-in path (addAccount -> bind -> authenticator -> response).
-    // One line per step; failures log the exception here.
-    private static final String TS_ACCT = "TS_ACCT";
 
     private static BAccountManagerService sService = new BAccountManagerService();
 
@@ -89,9 +81,6 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     
     private static final int MESSAGE_TIMED_OUT = 3;
-
-    // Diagnostic only. Never cancel a pending sign-in or dump process details.
-    private static final long WATCHDOG_TIMEOUT_MS = 20000;
     private static final int MESSAGE_COPY_SHARED_ACCOUNT = 4;
 
     private final BPackageManagerService mPms;
@@ -123,30 +112,6 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     @Override
     public void onPackageUninstalled(String packageName, boolean isRemove, int userId) {
         loadAuthenticatorCache(null);
-    }
-
-    /**
-     * TwinSpace, 2026-11-27: surface a sign-in failure to the user
-     * instead of failing silently (the Play Store just sits on its
-     * "Sign in" screen otherwise). One short Toast on the main thread;
-     * only ever called for the Google account type, so other accounts
-     * are never interrupted. Never throws.
-     */
-    private void showSignInError(final String msg) {
-        try {
-            mHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        Toast.makeText(mContext, msg, Toast.LENGTH_LONG).show();
-                    } catch (Throwable t) {
-                        Log.e(TAG, "showSignInError failed: " + t);
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            Log.e(TAG, "showSignInError post failed: " + t);
-        }
     }
 
     @Override
@@ -210,7 +175,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     @Override
     public String getPassword(Account account, int userId) throws RemoteException {
         if (Log.isLoggable(TAG, Log.VERBOSE)) {
-            Log.v(TAG, "getPassword"
+            Log.v(TAG, "getPassword: " + account
                     + ", caller's uid " + Binder.getCallingUid()
                     + ", pid " + Binder.getCallingPid());
         }
@@ -234,19 +199,15 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public AuthenticatorDescription[] getAuthenticatorTypes(int userId) throws RemoteException {
-        // TwinSpace, 2026-11-27: return ALL registered authenticators
-        // (e.g. com.google from in-VA GMS), not only the types that
-        // already have an account. The old code iterated the user's
-        // existing accounts, so before any Google account was added
-        // apps saw no Google authenticator at all and never offered
-        // Google sign-in. AOSP returns every registered authenticator;
-        // the virtual cache (loaded from the virtual PM) is the source
-        // of truth. Accounts themselves stay per-user (per-space) in
-        // accounts.conf, so this changes discovery only, not storage.
+        
+        BUserAccounts userAccounts = getUserAccounts(userId);
         List<AuthenticatorDescription> authenticatorDescriptions = new ArrayList<>();
-        synchronized (mAuthenticatorCache.authenticators) {
-            for (AuthenticatorInfo authenticatorInfo : mAuthenticatorCache.authenticators.values()) {
-                authenticatorDescriptions.add(authenticatorInfo.desc);
+        synchronized (userAccounts.lock) {
+            for (BAccount account : userAccounts.accounts) {
+                AuthenticatorInfo authenticatorInfo = mAuthenticatorCache.authenticators.get(account.account.type);
+                if (authenticatorInfo != null) {
+                    authenticatorDescriptions.add(authenticatorInfo.desc);
+                }
             }
         }
         return authenticatorDescriptions.toArray(new AuthenticatorDescription[]{});
@@ -392,7 +353,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
     public boolean removeAccountExplicitly(Account account, int userId) throws RemoteException {
         final int callingUid = Binder.getCallingUid();
         if (Log.isLoggable(TAG, Log.VERBOSE)) {
-            Log.v(TAG, "removeAccountExplicitly"
+            Log.v(TAG, "removeAccountExplicitly: " + account
                     + ", caller's uid " + callingUid
                     + ", pid " + Binder.getCallingPid());
         }
@@ -422,7 +383,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             return;
         }
 
-        Slog.d(TAG, "Copying account " + account.type
+        Slog.d(TAG, "Copying account " + account.toString()
                 + " from user " + userFrom + " to user " + userTo);
         new Session(fromAccounts, response, account.type, false,
                 false , account.name,
@@ -630,10 +591,11 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                 false ) {
             @Override
             protected String toDebugString(long now) {
+                if (loginOptions != null) loginOptions.keySet();
                 return super.toDebugString(now) + ", getAuthToken"
-                        + ", " + account.type
+                        + ", " + account.toString()
                         + ", authTokenType " + authTokenType
-                        + ", hasOptions=" + (loginOptions != null)
+                        + ", loginOptions " + loginOptions
                         + ", notifyOnAuthFailure " + notifyOnAuthFailure;
             }
 
@@ -694,44 +656,37 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public void addAccount(IAccountManagerResponse response, String accountType, String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch, Bundle optionsIn, int userId) throws RemoteException {
-        long requestedAt = SystemClock.elapsedRealtime();
-        Log.d(TS_ACCT, "addAccount type=" + accountType + " user=" + userId + " expectLaunch=" + expectActivityLaunch);
         if (response == null) throw new IllegalArgumentException("response is null");
         if (accountType == null) throw new IllegalArgumentException("accountType is null");
 
+
+
         final Bundle options = (optionsIn == null) ? new Bundle() : optionsIn;
+
+
+
         BUserAccounts accounts = getUserAccounts(userId);
-        if ("com.google".equals(accountType)) {
-            Log.d(TS_ACCT, "Account preparation elapsedMs=" + (SystemClock.elapsedRealtime() - requestedAt));
-        }
         new Session(accounts, response, accountType, expectActivityLaunch,
                 true , null ,
                 false , true ) {
             @Override
             public void run() throws RemoteException {
-                Log.d(TS_ACCT, "IAccountAuthenticator.addAccount type=" + mAccountType);
                 mAuthenticator.addAccount(this, mAccountType, authTokenType, requiredFeatures,
                         options);
-                // Only the callback can confirm a result from the authenticator.
-                Log.d(TS_ACCT, "IAccountAuthenticator.addAccount RETURNED type=" + mAccountType);
             }
 
             @Override
             protected String toDebugString(long now) {
                 return super.toDebugString(now) + ", addAccount"
                         + ", accountType " + accountType
-                        + ", hasRequiredFeatures=" + (requiredFeatures != null);
+                        + ", requiredFeatures " + Arrays.toString(requiredFeatures);
             }
         }.bind();
     }
 
     @Override
     public void addAccountAsUser(IAccountManagerResponse response, String accountType, String authTokenType, String[] requiredFeatures, boolean expectActivityLaunch, Bundle options, int userId) throws RemoteException {
-        // TwinSpace, 2026-11-27: this was an empty no-op -- any caller
-        // (e.g. the Play Store's add-account flow) got total silence:
-        // no error, no sign-in UI, no account. Delegate to addAccount,
-        // which binds the in-VA authenticator for the type.
-        addAccount(response, accountType, authTokenType, requiredFeatures, expectActivityLaunch, options, userId);
+        
     }
 
     @Override
@@ -749,10 +704,11 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             }
             @Override
             protected String toDebugString(long now) {
+                if (loginOptions != null) loginOptions.keySet();
                 return super.toDebugString(now) + ", updateCredentials"
-                        + ", " + account.type
+                        + ", " + account.toString()
                         + ", authTokenType " + authTokenType
-                        + ", hasOptions=" + (loginOptions != null);
+                        + ", loginOptions " + loginOptions;
             }
         }.bind();
     }
@@ -780,30 +736,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     @Override
     public void confirmCredentialsAsUser(IAccountManagerResponse response, Account account, Bundle options, boolean expectActivityLaunch, int userId) throws RemoteException {
-        // TwinSpace, 2026-11-27: this was an empty body -- any caller
-        // got total silence (no error, no UI, no result). Implemented
-        // the same way as updateCredentials: a Session that calls
-        // IAccountAuthenticator.confirmCredentials. (updateCredentials
-        // also calls clearCallingIdentity() first; that is NOT mirrored
-        // here -- it is never restored in updateCredentials, and
-        // addAccount, the closest analog, does not use it.)
-        if (response == null) throw new IllegalArgumentException("response is null");
-        if (account == null) throw new IllegalArgumentException("account is null");
-        BUserAccounts accounts = getUserAccounts(userId);
-        new Session(accounts, response, account.type, expectActivityLaunch,
-                true, account.name,
-                false, true) {
-            @Override
-            public void run() throws RemoteException {
-                mAuthenticator.confirmCredentials(this, account, options);
-            }
-            @Override
-            protected String toDebugString(long now) {
-                return super.toDebugString(now) + ", confirmCredentials"
-                        + ", " + account.type
-                        + ", hasOptions=" + (options != null);
-            }
-        }.bind();
+        
     }
 
     @Override
@@ -1044,7 +977,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         synchronized (accounts.lock) {
             BAccount bAccount = accounts.getAccount(account);
             if (bAccount != null) {
-                Slog.d(TAG, "Skipping after insertExtra failed");
+                Slog.d(TAG, "skipping since insertExtra failed for key " + account);
                 return false;
             }
             bAccount = accounts.addAccount(account);
@@ -1440,184 +1373,15 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         }
     }
 
-    /**
-     * TwinSpace, 2026-11-27: SERVER PROCESS ONLY. This runs on the
-     * :black service instance (systemReady / package monitor). Never
-     * call it from the main process -- the service singleton there is
-     * empty, so a static wrapper around it always reported an empty
-     * cache (the GMS Manager "authenticator not found" false
-     * negative). Non-server callers must ask the server over the
-     * binder: BAccountManager.get().getAuthenticatorTypes().
-     */
     public void loadAuthenticatorCache(String packageName) {
-        // TwinSpace, 2026-11-27: only clear the whole cache on a full
-        // refresh (packageName == null). On a single-package refresh
-        // (a package was just installed), MERGE its authenticators in:
-        // the old code cleared everything first, so installing one
-        // Google package wiped the authenticators of every other one
-        // -- e.g. installing GSF after GMS could drop the com.google
-        // authenticator entirely, and addAccount would then fail with
-        // "bind failure" and no account could ever be added.
-        if (packageName == null) {
-            mAuthenticatorCache.authenticators.clear();
-        }
+        mAuthenticatorCache.authenticators.clear();
         Intent intent = new Intent(AccountManager.ACTION_AUTHENTICATOR_INTENT);
         if (packageName != null) {
             intent.setPackage(packageName);
         }
-        // TwinSpace, 2026-11-27 (TS_ACCT trace): record what the
-        // intent query actually returns in the SERVER process, so a
-        // missing com.google can be traced to the query or to the
-        // direct-scan fallback below instead of guessed at.
-        List<ResolveInfo> queried = mPms.queryIntentServices(intent,
-                PackageManager.GET_META_DATA, BUserHandle.USER_ALL);
-        Log.d("TS_ACCT", "loadAuthenticatorCache(" + packageName + "): queryIntentServices(ACTION_AUTHENTICATOR_INTENT) returned "
-                + (queried == null ? "null" : queried.size() + " services"));
         generateServicesMap(
-                queried,
+                mPms.queryIntentServices(intent, PackageManager.GET_META_DATA, BUserHandle.USER_ALL),
                 mAuthenticatorCache.authenticators, new RegisteredServicesParser());
-        // TwinSpace, 2026-11-27: fallback -- the intent query above came
-        // back empty on a real device even with GMS installed (the GMS
-        // Manager diagnostic showed "Google authenticator পাওয়া যায়নি"),
-        // so addAccount could never bind. The virtual PM's intent
-        // resolution can miss GMS's authenticator service (e.g. split-APK
-        // resources the XML parser cannot read). Scan the installed
-        // Google packages' services directly for the authenticator
-        // declaration and register it, so addAccount can bind to it.
-        // Only fills in types the query missed.
-        if (!mAuthenticatorCache.authenticators.containsKey("com.google")) {
-            registerGoogleAuthenticator("com.google.android.gms");
-            registerGoogleAuthenticator("com.google.android.gsf.login");
-            registerGoogleAuthenticator("com.google.android.gsf");
-        }
-        Log.d(TAG, "loadAuthenticatorCache(" + packageName + "): "
-                + mAuthenticatorCache.authenticators.size()
-                + " authenticators cached: " + mAuthenticatorCache.authenticators.keySet());
-    }
-
-    /**
-     * TwinSpace, 2026-11-27: direct-scan fallback for the Google
-     * authenticator. The intent query above can come back empty even
-     * with GMS installed, so scan one installed Google package's own
-     * services directly and register its authenticator, bypassing both
-     * the intent query and the XML parse.
-     *
-     * Two bugs in the first version of this fallback (fixed here):
-     * 1. It called getPackageInfo with BUserHandle.USER_ALL (-1), but
-     *    BPackageManagerService.getPackageInfo first checks
-     *    sUserManager.exists(userId), and exists(-1) is false (only
-     *    real users are in the user map) -- so it always returned null
-     *    and the fallback silently did nothing. A REAL user id must be
-     *    used (see getFirstUserId).
-     * 2. It required the service's meta-data to contain the
-     *    authenticator key, but the meta-data is exactly what can be
-     *    missing/broken for GMS in the virtual PM. So a service is now
-     *    also accepted by class name: GMS's authenticator is
-     *    GoogleAccountAuthenticatorService, and any service whose class
-     *    name contains "Authenticator" in a Google package is the
-     *    com.google authenticator. When the XML cannot be read, the
-     *    type is registered directly with the real service component --
-     *    that is all bindToAuthenticator needs.
-     */
-    private void registerGoogleAuthenticator(String packageName) {
-        int userId = getFirstUserId();
-        try {
-            PackageInfo pi = mPms.getPackageInfo(packageName,
-                    PackageManager.GET_SERVICES, userId);
-            // TwinSpace, 2026-11-27 (TS_ACCT trace): record what the
-            // direct scan actually sees in the SERVER process for this
-            // package, so a missing com.google can be traced to the
-            // package info, the service list, or the match itself.
-            Log.d("TS_ACCT", "registerGoogleAuthenticator(" + packageName + ", userId=" + userId + "): getPackageInfo(GET_SERVICES) services="
-                    + (pi == null ? "null PackageInfo" : (pi.services == null ? "null" : pi.services.length)));
-            if (pi != null && pi.services != null) {
-                RegisteredServicesParser accountParser = new RegisteredServicesParser();
-                for (ServiceInfo si : pi.services) {
-                    if (si == null || si.name == null) {
-                        continue;
-                    }
-                    boolean hasMetaData = si.metaData != null
-                            && si.metaData.containsKey(AccountManager.AUTHENTICATOR_META_DATA_NAME);
-                    boolean looksLikeAuthenticator = si.name.contains("Authenticator");
-                    if (!hasMetaData && !looksLikeAuthenticator) {
-                        continue;
-                    }
-                    AuthenticatorDescription desc = null;
-                    if (hasMetaData) {
-                        try {
-                            XmlResourceParser parser = accountParser.getParser(mContext, si,
-                                    AccountManager.AUTHENTICATOR_META_DATA_NAME);
-                            if (parser != null) {
-                                AttributeSet attributeSet = Xml.asAttributeSet(parser);
-                                int type;
-                                while ((type = parser.next()) != XmlPullParser.END_DOCUMENT
-                                        && type != XmlPullParser.START_TAG) {
-                                }
-                                if (AccountManager.AUTHENTICATOR_ATTRIBUTES_NAME.equals(parser.getName())) {
-                                    desc = parseAuthenticatorDescription(
-                                            accountParser.getResources(mContext, si.applicationInfo),
-                                            si.packageName, attributeSet);
-                                }
-                            }
-                        } catch (Exception e) {
-                            e.printStackTrace();
-                        }
-                    }
-                    if (desc == null) {
-                        desc = new AuthenticatorDescription("com.google", si.packageName,
-                                0, 0, 0, 0, true);
-                        Log.w(TAG, "registerGoogleAuthenticator: registering "
-                                + si.packageName + "/" + si.name
-                                + " as com.google directly (no usable authenticator XML)");
-                    }
-                    mAuthenticatorCache.authenticators.put(desc.type, new AuthenticatorInfo(desc, si));
-                    Log.d("TS_ACCT", "registerGoogleAuthenticator: registered " + desc.type
-                            + " from " + si.packageName + "/" + si.name);
-                    return;
-                }
-            }
-            Log.d("TS_ACCT", "registerGoogleAuthenticator(" + packageName + "): no authenticator service matched in the service list, trying the explicit component");
-            // Last resort: look the known GMS authenticator service up
-            // by its explicit component, in case the package's service
-            // list itself is empty.
-            ServiceInfo si = mPms.getServiceInfo(new ComponentName(packageName,
-                    "com.google.android.gms.auth.account.authenticator.GoogleAccountAuthenticatorService"),
-                    0, userId);
-            if (si != null) {
-                AuthenticatorDescription desc = new AuthenticatorDescription("com.google",
-                        si.packageName, 0, 0, 0, 0, true);
-                mAuthenticatorCache.authenticators.put(desc.type, new AuthenticatorInfo(desc, si));
-                Log.d("TS_ACCT", "registerGoogleAuthenticator: registered com.google by explicit component "
-                        + si.packageName + "/" + si.name);
-            } else {
-                Log.w("TS_ACCT", "registerGoogleAuthenticator(" + packageName + "): explicit GoogleAccountAuthenticatorService component NOT found -- com.google will stay missing");
-            }
-        } catch (Exception e) {
-            Log.e("TS_ACCT", "registerGoogleAuthenticator(" + packageName + ") failed", e);
-            e.printStackTrace();
-        }
-    }
-
-    /**
-     * TwinSpace, 2026-11-27: the first real virtual user id (>= 0).
-     * BUserHandle.USER_ALL (-1) must NOT be used for package lookups:
-     * BPackageManagerService.getPackageInfo rejects it because
-     * BUserManagerService.exists(-1) is false.
-     */
-    private int getFirstUserId() {
-        try {
-            List<BUserInfo> users = BUserManagerService.get().getUsers();
-            if (users != null) {
-                for (BUserInfo user : users) {
-                    if (user != null && user.id >= 0) {
-                        return user.id;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return 0;
     }
 
     private void generateServicesMap(List<ResolveInfo> services, Map<String, AuthenticatorInfo> map,
@@ -1649,11 +1413,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
     private abstract class Session extends IAccountAuthenticatorResponse.Stub
             implements IBinder.DeathRecipient, ServiceConnection {
-        volatile IAccountManagerResponse mResponse;
-        // A service can be bound without ever providing an authenticator.
-        // Guard registration and completion with mSessions, never across IPC.
-        private boolean registered;
-        private volatile boolean closed;
+        IAccountManagerResponse mResponse;
         final String mAccountType;
         final boolean mExpectActivityLaunch;
         final long mCreationTime;
@@ -1669,36 +1429,6 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         public int mNumResults = 0;
         private int mNumRequestContinued = 0;
         private int mNumErrors = 0;
-
-        // Binder callbacks can race bind() and run on a different thread.
-        private boolean finishedWatching;
-        private final Runnable mWatchdogRunnable = new Runnable() {
-            @Override
-            public void run() {
-                synchronized (this) {
-                    if (finishedWatching) return;
-                    finishedWatching = true;
-                    Log.w(TS_ACCT, "NO CALLBACK type=" + mAccountType + " elapsedMs="
-                            + (SystemClock.elapsedRealtime() - mCreationTime));
-                }
-            }
-        };
-
-        private void startWatching() {
-            synchronized (mWatchdogRunnable) {
-                if (!finishedWatching) {
-                    mHandler.postDelayed(mWatchdogRunnable, WATCHDOG_TIMEOUT_MS);
-                }
-            }
-        }
-
-        private void stopWatching() {
-            synchronized (mWatchdogRunnable) {
-                if (finishedWatching) return;
-                finishedWatching = true;
-                mHandler.removeCallbacks(mWatchdogRunnable);
-            }
-        }
 
         IAccountAuthenticator mAuthenticator = null;
 
@@ -1735,15 +1465,23 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                 try {
                     response.asBinder().linkToDeath(this, 0 );
                 } catch (RemoteException e) {
+                    mResponse = null;
                     binderDied();
                 }
             }
         }
 
         IAccountManagerResponse getResponseAndClose() {
-            return finishSession(false);
+            if (mResponse == null) {
+                
+                return null;
+            }
+            IAccountManagerResponse response = mResponse;
+            close(); 
+            return response;
         }
 
+        
         protected boolean checkKeyIntent(int authUid, Intent intent) {
             
             
@@ -1754,49 +1492,41 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
                     | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                     | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION));
-            // Authenticator intents may carry private data. Log the outcome only.
             long bid = Binder.clearCallingIdentity();
             try {
                 ResolveInfo resolveInfo = mPms.resolveActivity(intent, 0, null, mAccounts.userId);
                 if (resolveInfo == null) {
-                    Log.e(TS_ACCT, "checkKeyIntent FAILED type=" + mAccountType + " component=" + intent.getComponent() + " (resolveActivity returned null for user " + mAccounts.userId + ")");
                     return false;
                 }
-                Log.d(TS_ACCT, "checkKeyIntent OK type=" + mAccountType + " component=" + intent.getComponent() + " resolved=" + (resolveInfo.activityInfo != null ? resolveInfo.activityInfo.name : "null") + " pkg=" + (resolveInfo.activityInfo != null ? resolveInfo.activityInfo.packageName : "null"));
+                
                 return true;
             } finally {
                 Binder.restoreCallingIdentity(bid);
             }
         }
 
-        private IAccountManagerResponse finishSession(boolean callerDied) {
-            final IAccountManagerResponse response;
-            final boolean release;
+        private void close() {
             synchronized (mSessions) {
-                if (closed) return null;
-                closed = true;
-                mSessions.remove(toString());
-                response = mResponse;
-                mResponse = null;
-                release = registered;
-                registered = false;
-            }
-            stopWatching();
-            cancelTimeout();
-            if (!callerDied && response != null) {
-                try {
-                    response.asBinder().unlinkToDeath(this, 0);
-                } catch (java.util.NoSuchElementException ignored) {
-                    // The client may have gone away while the result was arriving.
+                if (mSessions.remove(toString()) == null) {
+                    
+                    return;
                 }
             }
-            if (release) unbind();
-            return callerDied ? null : response;
+            if (mResponse != null) {
+                
+                mResponse.asBinder().unlinkToDeath(this, 0 );
+
+                
+                mResponse = null;
+            }
+            cancelTimeout();
+            unbind();
         }
 
         @Override
         public void binderDied() {
-            finishSession(true);
+            mResponse = null;
+            close();
         }
 
         protected String toDebugString() {
@@ -1812,50 +1542,19 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         }
 
         void bind() {
-            if (closed) return;
-            Log.d(TS_ACCT, "Session.bind type=" + mAccountType + " user=" + mAccounts.userId);
             if (Log.isLoggable(TAG, Log.VERBOSE)) {
                 Log.v(TAG, "initiating bind to authenticator type " + mAccountType);
             }
-            boolean bound;
-            try {
-                bound = bindToAuthenticator(mAccountType);
-            } catch (SecurityException | IllegalArgumentException e) {
-                Log.w(TS_ACCT, "Account service bind rejected");
-                bound = false;
-            }
-            if (!bound) {
-                Log.e(TS_ACCT, "Session.bind FAILED type=" + mAccountType + " (bind failure)");
-                if ("com.google".equals(mAccountType)) {
-                    showSignInError("TwinSpace: Google sign-in failed — could not start the login service");
-                }
+            if (!bindToAuthenticator(mAccountType)) {
                 Log.d(TAG, "bind attempt failed for " + toDebugString());
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, "bind failure");
-            } else {
-                bindingRegistered();
-            }
-        }
-
-        private void bindingRegistered() {
-            // An inline callback or caller death may have closed us before
-            // bindService returned. Exactly one side owns the unbind call.
-            boolean release;
-            synchronized (mSessions) {
-                release = closed;
-                registered = !release;
-            }
-            if (release) {
-                unbind();
-            } else {
-                startWatching();
             }
         }
 
         private void unbind() {
-            try {
+            if (mAuthenticator != null) {
+                mAuthenticator = null;
                 mContext.unbindService(this);
-            } catch (IllegalArgumentException ignored) {
-                Log.w(TS_ACCT, "Account service connection already removed");
             }
         }
 
@@ -1865,47 +1564,30 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
         @Override
         public void onServiceConnected(ComponentName name, IBinder service) {
-            if (closed) return;
-            if (service == null) {
-                bindingFailed("null binding");
-                return;
-            }
-            Log.d(TS_ACCT, "onServiceConnected " + name + " type=" + mAccountType
-                    + " bindElapsedMs=" + (SystemClock.elapsedRealtime() - mCreationTime));
             mAuthenticator = IAccountAuthenticator.Stub.asInterface(service);
             try {
                 run();
             } catch (RemoteException e) {
-                Log.e(TS_ACCT, "Session.run RemoteException type=" + mAccountType, e);
                 onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
                         "remote exception");
-            } catch (SecurityException e) {
-                Log.e(TS_ACCT, "Session.run SecurityException type=" + mAccountType + " (authenticator rejected the caller?)", e);
-                if ("com.google".equals(mAccountType)) {
-                    showSignInError("TwinSpace: Google sign-in blocked — the login service refused the request");
-                }
-                onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
-                        "security exception: " + e.getMessage());
             }
-        }
-
-        private void bindingFailed(String reason) {
-            if (!closed) onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION, reason);
-        }
-
-        @Override
-        public void onNullBinding(ComponentName name) {
-            bindingFailed("null binding");
-        }
-
-        @Override
-        public void onBindingDied(ComponentName name) {
-            bindingFailed("binding died");
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
-            bindingFailed("disconnected");
+            mAuthenticator = null;
+            IAccountManagerResponse response = getResponseAndClose();
+            if (response != null) {
+                try {
+                    response.onError(AccountManager.ERROR_CODE_REMOTE_EXCEPTION,
+                            "disconnected");
+                } catch (RemoteException e) {
+                    if (Log.isLoggable(TAG, Log.VERBOSE)) {
+                        Log.v(TAG, "Session.onServiceDisconnected: "
+                                + "caught RemoteException while responding", e);
+                    }
+                }
+            }
         }
 
         public abstract void run() throws RemoteException;
@@ -1927,19 +1609,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
         @Override
         public void onResult(Bundle result) {
-            if (closed) return;
             mNumResults++;
-            stopWatching();
-            // TwinSpace, 2026-11-29 (TS_ACCT): log EVERY callback,
-            // not just ones with a KEY_INTENT -- a null/empty bundle
-            // or an error bundle is silent otherwise, and the Play
-            // Store just retries with no clue why.
-            Log.d(TS_ACCT, "Session.onResult type=" + mAccountType
-                    + " resultNull=" + (result == null)
-                    + " hasIntent=" + (result != null && result.containsKey(AccountManager.KEY_INTENT))
-                    + " hasAccount=" + (result != null && result.containsKey(AccountManager.KEY_ACCOUNT_NAME))
-                    + " errorCode=" + (result != null ? result.getInt(AccountManager.KEY_ERROR_CODE, -1) : -1)
-                    + " elapsedMs=" + (SystemClock.elapsedRealtime() - mCreationTime));
             Intent intent = null;
             if (result != null) {
                 boolean isSuccessfulConfirmCreds = result.getBoolean(
@@ -1971,19 +1641,13 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             }
             if (result != null
                     && (intent = result.getParcelable(AccountManager.KEY_INTENT)) != null) {
-                Log.d(TS_ACCT, "onResult KEY_INTENT type=" + mAccountType + " component=" + intent.getComponent());
                 if (!checkKeyIntent(
                         Binder.getCallingUid(),
                         intent)) {
-                    Log.e(TS_ACCT, "onResult checkKeyIntent FAILED type=" + mAccountType + " component=" + intent.getComponent() + " (sign-in activity not resolvable in the clone)");
-                    if ("com.google".equals(mAccountType)) {
-                        showSignInError("TwinSpace: Google sign-in failed — the login screen could not be opened");
-                    }
                     onError(AccountManager.ERROR_CODE_INVALID_RESPONSE,
                             "invalid intent in bundle returned");
                     return;
                 }
-                Log.d(TS_ACCT, "onResult checkKeyIntent OK type=" + mAccountType + " component=" + intent.getComponent());
             }
             if (result != null
                     && !TextUtils.isEmpty(result.getString(AccountManager.KEY_AUTHTOKEN))) {
@@ -2040,19 +1704,11 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
         @Override
         public void onRequestContinued() {
             mNumRequestContinued++;
-            // TwinSpace, 2026-11-29 (TS_ACCT): log it with the elapsed
-            // time since addAccount, like onResult/onError.
-            Log.d(TS_ACCT, "Session.onRequestContinued type=" + mAccountType + " elapsedMs=" + (SystemClock.elapsedRealtime() - mCreationTime));
         }
 
         @Override
         public void onError(int errorCode, String errorMessage) {
-            if (closed) return;
             mNumErrors++;
-            stopWatching();
-            // TwinSpace, 2026-11-29 (TS_ACCT): onError was silent --
-            // log it so a rejected/failed authenticator call shows.
-            Log.e(TS_ACCT, "Session.onError type=" + mAccountType + " code=" + errorCode + " elapsedMs=" + (SystemClock.elapsedRealtime() - mCreationTime));
             IAccountManagerResponse response = getResponseAndClose();
             if (response != null) {
                 if (Log.isLoggable(TAG, Log.VERBOSE)) {
@@ -2075,22 +1731,8 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
         
         private boolean bindToAuthenticator(String authenticatorType) {
-            Log.d(TS_ACCT, "bindToAuthenticator type=" + authenticatorType);
             AuthenticatorInfo authenticatorInfo = mAuthenticatorCache.authenticators.get(authenticatorType);
             if (authenticatorInfo == null) {
-                // TwinSpace, 2026-11-27: log this as an error, not just
-                // verbose -- a missing com.google authenticator is exactly
-                // why tapping "Sign in" in the cloned Play Store does
-                // nothing (addAccount fails with "bind failure"). The
-                // cached types show which authenticators the virtual PM
-                // actually discovered from the in-VA GMS install.
-                Log.e(TS_ACCT, "bindToAuthenticator NO AUTHENTICATOR type=" + authenticatorType
-                        + "; cached types: " + mAuthenticatorCache.authenticators.keySet());
-                Log.e(TAG, "no authenticator for " + authenticatorType
-                        + "; cached types: " + mAuthenticatorCache.authenticators.keySet());
-                if ("com.google".equals(authenticatorType)) {
-                    showSignInError("TwinSpace: Google sign-in unavailable — no login service found in the clone");
-                }
                 if (Log.isLoggable(TAG, Log.VERBOSE)) {
                     Log.v(TAG, "there is no authenticator for " + authenticatorType
                             + ", bailing out");
@@ -2109,7 +1751,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
             intent.setAction(AccountManager.ACTION_AUTHENTICATOR_INTENT);
             ComponentName componentName = new ComponentName(authenticatorInfo.serviceInfo.packageName, authenticatorInfo.serviceInfo.name);
             intent.setComponent(componentName);
-
+            
             intent.putExtra("_B_|_UserId", mAccounts.userId);
 
             if (Log.isLoggable(TAG, Log.VERBOSE)) {
@@ -2119,14 +1761,7 @@ public class BAccountManagerService extends IBAccountManagerService.Stub impleme
 
 
 
-            boolean bound = mContext.bindService(intent, this, flags);
-            Log.d(TS_ACCT, "bindService to " + componentName + " ok=" + bound + " user=" + mAccounts.userId);
-            if (!bound) {
-                Log.e(TS_ACCT, "bindService FAILED to " + componentName);
-                Log.e(TAG, "bindService to " + componentName + " failed");
-                if ("com.google".equals(authenticatorType)) {
-                    showSignInError("TwinSpace: Google sign-in failed — could not start the login service");
-                }
+            if (!mContext.bindService(intent, this, flags)) {
                 if (Log.isLoggable(TAG, Log.VERBOSE)) {
                     Log.v(TAG, "bindService to " + componentName + " failed");
                 }

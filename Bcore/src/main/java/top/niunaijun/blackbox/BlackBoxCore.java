@@ -20,21 +20,19 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Process;
-import android.util.Log;
 
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 
 import black.android.app.BRActivityThread;
 import black.android.os.BRUserHandle;
 import me.weishu.reflection.Reflection;
-import org.lsposed.hiddenapibypass.HiddenApiBypass;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.app.LauncherActivity;
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback;
@@ -66,11 +64,13 @@ import top.niunaijun.blackbox.utils.compat.BuildCompat;
 import top.niunaijun.blackbox.utils.compat.BundleCompat;
 
 import top.niunaijun.blackbox.utils.provider.ProviderCall;
+import top.niunaijun.blackbox.utils.StackTraceFilter;
 import top.niunaijun.blackbox.utils.SocialMediaAppCrashPrevention;
 import top.niunaijun.blackbox.utils.DexCrashPrevention;
 import top.niunaijun.blackbox.utils.NativeCrashPrevention;
 import top.niunaijun.blackbox.utils.CrashMonitor;
 import top.niunaijun.blackbox.utils.StoragePermissionHelper;
+import top.niunaijun.blackbox.utils.LogSender;
 
 
 
@@ -89,7 +89,8 @@ public class BlackBoxCore extends ClientConfiguration {
             SimpleCrashFix.installSimpleFix();
             Slog.d(TAG, "Simple crash fix installed at class loading time");
             
-            // Preserve the complete original exception and Android crash handler.
+            StackTraceFilter.install();
+            Slog.d(TAG, "Stack trace filter installed at class loading time");
             
             SocialMediaAppCrashPrevention.initialize();
             Slog.d(TAG, "Social media app crash prevention initialized at class loading time");
@@ -107,7 +108,7 @@ public class BlackBoxCore extends ClientConfiguration {
         }
     }
     private ProcessType mProcessType;
-    private final Map<String, IBinder> mServices = new ConcurrentHashMap<>();
+    private final Map<String, IBinder> mServices = new HashMap<>();
     private Thread.UncaughtExceptionHandler mExceptionHandler;
     private ClientConfiguration mClientConfiguration;
     private final List<AppLifecycleCallback> mAppLifecycleCallbacks = new ArrayList<>();
@@ -115,7 +116,7 @@ public class BlackBoxCore extends ClientConfiguration {
     private final int mHostUid = Process.myUid();
     private final int mHostUserId = BRUserHandle.get().myUserId();
 
-    private volatile boolean mServicesInitialized = false;
+    private boolean mServicesInitialized = false;
     private long mLastServiceInitAttempt = 0;
     private static final long SERVICE_INIT_TIMEOUT_MS = 10000; 
     
@@ -830,9 +831,8 @@ public class BlackBoxCore extends ClientConfiguration {
 
     public void doAttachBaseContext(Context context,
                                    ClientConfiguration clientConfiguration) {
-        Log.e("TS_BOOT", "doAttachBaseContext start");
         try {
-
+            
             setEssentialProperties(context, clientConfiguration);
             
             
@@ -845,12 +845,7 @@ public class BlackBoxCore extends ClientConfiguration {
                 Slog.w(TAG, "Could not access WindowManager leak field: " + e.getMessage());
             }
             
-        } catch (Throwable e) {
-            // TwinSpace: this used to catch Exception only, so an Error from
-            // the native lib (UnsatisfiedLinkError) escaped attachBaseContext
-            // and killed the guest process before any hook ran. Log loudly
-            // and continue degraded instead.
-            Log.e("TwinSpaceLaunch", "doAttachBaseContext: setEssentialProperties FAILED (continuing degraded): " + e);
+        } catch (Exception e) {
             Slog.w(TAG, "Failed to set essential properties: " + e.getMessage());
         }
 
@@ -865,12 +860,7 @@ public class BlackBoxCore extends ClientConfiguration {
         String processName = getProcessName(getContext());
         if (processName.equals(BlackBoxCore.getHostPkg())) {
             mProcessType = ProcessType.Main;
-            // TwinSpace, 2026-11-27: startLogcat() removed. It streamed a
-            // live logcat into Downloads/logs/<pkg>_logcat.txt forever
-            // (a live logcat never EOFs, so the thread never exited and
-            // the file grew unboundedly) in shared storage readable by
-            // other apps. Crash diagnostics are covered by TwinSpace's
-            // own local CrashReporter instead.
+            startLogcat();
         } else if (processName.endsWith(getContext().getString(R.string.black_box_service_name))) {
             mProcessType = ProcessType.Server;
         } else {
@@ -967,23 +957,13 @@ public class BlackBoxCore extends ClientConfiguration {
         }
         
         
-        // TwinSpace: HookManager.init() was unguarded — a hook constructor
-        // throwing an Error here killed the host process inside
-        // attachBaseContext, before MainActivity, with no Java trace.
-        Log.e("TS_BOOT", "HookManager.init start");
-        try {
-            HookManager.get().init();
-            if (HookManager.get().hasCriticalHookFailed()) {
-                Log.e("TwinSpaceLaunch", "CRITICAL hook failed: " + HookManager.get().getFailedHooks() + " — guest launches may silently abort");
-            }
-        } catch (Throwable t) {
-            Log.e("TS_BOOT", "HookManager.init FAILED (continuing degraded): " + t);
-        }
-        Log.e("TS_BOOT", "doAttachBaseContext done");
+        initVpnService();
+        
+        HookManager.get().init();
     }
 
     public void doCreate() {
-        Log.e("TS_BOOT", "doCreate start");
+        
         installSystemHooks();
         
         
@@ -1000,32 +980,8 @@ public class BlackBoxCore extends ClientConfiguration {
             }
             
             ensureProperInitialization();
-
-            // TwinSpace, 2026-11-27: install the __system_property_get
-            // hook (VirtualSpoof) ONLY in guest (clone) processes, via an
-            // explicit JNI call after NativeCore.init() -- never from a
-            // native constructor, never in the main or :black server
-            // process (the old constructor installed it everywhere,
-            // including the host, and a failed hook in the host killed
-            // the app after the splash with no Java trace). The guest
-            // package name is passed so Google packages (gms / gsf /
-            // vending) see the real device identity.
-            if (isBlackProcess()) {
-                try {
-                    if (NativeCore.isLoaded()) {
-                        String guestPkg = getAppPackageName();
-                        Log.e("TS_BOOT", "installVirtualSpoof start pkg=" + guestPkg);
-                        NativeCore.installVirtualSpoof(guestPkg);
-                        Log.e("TS_BOOT", "installVirtualSpoof done pkg=" + guestPkg);
-                    } else {
-                        Log.e("TS_BOOT", "installVirtualSpoof skipped: libblackbox not loaded");
-                    }
-                } catch (Throwable e) {
-                    Log.e("TS_BOOT", "installVirtualSpoof FAILED (continuing): " + e);
-                    Slog.w(TAG, "installVirtualSpoof failed: " + e.getMessage());
-                }
-            }
-
+            
+            
             if (isBlackProcess()) {
                 ContentProviderDelegate.init();
             }
@@ -1090,8 +1046,53 @@ public class BlackBoxCore extends ClientConfiguration {
     
     
     
+    public boolean hasStoragePermission() {
+        return StoragePermissionHelper.hasStoragePermission(sContext);
+    }
+    
+    
     public boolean hasAllFilesAccess() {
         return StoragePermissionHelper.hasAllFilesAccess();
+    }
+    
+    
+    public boolean hasFullFileAccess() {
+        return StoragePermissionHelper.hasFullFileAccess(sContext);
+    }
+    
+    
+    public void requestStoragePermission(android.app.Activity activity) {
+        StoragePermissionHelper.requestStoragePermission(activity);
+    }
+    
+    
+    public void requestAllFilesAccess(android.app.Activity activity) {
+        StoragePermissionHelper.requestAllFilesAccess(activity);
+    }
+    
+    
+    public void requestFullFileAccess(android.app.Activity activity) {
+        StoragePermissionHelper.requestFullFileAccess(activity);
+    }
+    
+    
+    public boolean handleStoragePermissionResult(android.app.Activity activity, int requestCode, 
+            String[] permissions, int[] grantResults) {
+        return StoragePermissionHelper.handlePermissionResult(activity, requestCode, permissions, grantResults);
+    }
+    
+    
+    public boolean handleAllFilesAccessResult(int requestCode) {
+        return StoragePermissionHelper.handleAllFilesAccessResult(requestCode);
+    }
+    
+    
+    public static int getStoragePermissionRequestCode() {
+        return StoragePermissionHelper.REQUEST_CODE_STORAGE_PERMISSION;
+    }
+    
+    public static int getAllFilesAccessRequestCode() {
+        return StoragePermissionHelper.REQUEST_CODE_MANAGE_STORAGE;
     }
 
     public boolean launchApk(String packageName, int userId) {
@@ -1114,10 +1115,8 @@ public class BlackBoxCore extends ClientConfiguration {
             }
         }
 
-        Log.e("TwinSpaceLaunch", "launchApk pkg=" + packageName + " user=" + userId);
         Intent launchIntentForPackage = getBPackageManager().getLaunchIntentForPackage(packageName, userId);
         if (launchIntentForPackage == null) {
-            Log.e("TwinSpaceLaunch", "launchApk: no launch intent for pkg=" + packageName + " user=" + userId + " (not installed for this user?)");
             return false;
         }
         startActivity(launchIntentForPackage, userId);
@@ -1230,7 +1229,8 @@ public class BlackBoxCore extends ClientConfiguration {
     }
 
     public boolean uninstallGms(int userId) {
-        return GmsCore.uninstallGApps(userId);
+        GmsCore.uninstallGApps(userId);
+        return !GmsCore.isInstalledGoogleService(userId);
     }
 
     
@@ -1277,7 +1277,144 @@ public class BlackBoxCore extends ClientConfiguration {
         return mClientConfiguration.requestInstallPackage(file, userId);
     }
 
+    private void startLogcat() {
+        new Thread(() -> {
+            File logFile = null;
+            Context context = getContext();
+            String fileName = context.getPackageName() + "_logcat.txt";
+            boolean useMediaStore = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+            
+            
+            logDeviceInfo();
+            
+            try {
+                if (useMediaStore) {
+                    
+                    android.content.ContentValues values = new android.content.ContentValues();
+                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, fileName);
+                    values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain");
+                    values.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/logs");
+                    android.net.Uri uri = context.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (uri != null) {
+                        try (java.io.OutputStream out = context.getContentResolver().openOutputStream(uri)) {
+                            
+                            ShellUtils.execCommand("logcat -c", false);
+                            java.lang.Process process = Runtime.getRuntime().exec("logcat");
+                            try (java.io.InputStream in = process.getInputStream()) {
+                                byte[] buffer = new byte[4096];
+                                int len;
+                                while ((len = in.read(buffer)) != -1) {
+                                    out.write(buffer, 0, len);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    
+                    File docuentsdir = new File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "logs");
+                    if (!docuentsdir.exists()) {
+                        docuentsdir.mkdirs();
+                    }
+                    logFile = new File(docuentsdir, fileName);
+                    FileUtils.deleteDir(logFile);
+                    ShellUtils.execCommand("logcat -c", false);
+                    ShellUtils.execCommand("logcat -f " + logFile.getAbsolutePath(), false);
+                }
+            } catch (Exception e) {
+                Slog.e(TAG, "Failed to save logcat: " + e.getMessage());
+            }
+        }).start();
+    }
+
     
+    private void logDeviceInfo() {
+        try {
+            Slog.i(TAG, "╔══════════════════════════════════════════════════════════════╗");
+            Slog.i(TAG, "║                    DEVICE INFORMATION                        ║");
+            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
+            
+            
+            Slog.i(TAG, "║ Android Version: " + Build.VERSION.RELEASE);
+            Slog.i(TAG, "║ SDK Level: " + Build.VERSION.SDK_INT);
+            Slog.i(TAG, "║ Build ID: " + Build.ID);
+            Slog.i(TAG, "║ Build Display: " + Build.DISPLAY);
+            
+            
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Slog.i(TAG, "║ Security Patch: " + Build.VERSION.SECURITY_PATCH);
+            }
+            
+            
+            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
+            Slog.i(TAG, "║ Manufacturer: " + Build.MANUFACTURER);
+            Slog.i(TAG, "║ Brand: " + Build.BRAND);
+            Slog.i(TAG, "║ Model: " + Build.MODEL);
+            Slog.i(TAG, "║ Device: " + Build.DEVICE);
+            Slog.i(TAG, "║ Product: " + Build.PRODUCT);
+            Slog.i(TAG, "║ Board: " + Build.BOARD);
+            Slog.i(TAG, "║ Hardware: " + Build.HARDWARE);
+            
+            
+            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
+            Slog.i(TAG, "║ Supported ABIs: " + String.join(", ", Build.SUPPORTED_ABIS));
+            if (Build.SUPPORTED_32_BIT_ABIS.length > 0) {
+                Slog.i(TAG, "║ 32-bit ABIs: " + String.join(", ", Build.SUPPORTED_32_BIT_ABIS));
+            }
+            if (Build.SUPPORTED_64_BIT_ABIS.length > 0) {
+                Slog.i(TAG, "║ 64-bit ABIs: " + String.join(", ", Build.SUPPORTED_64_BIT_ABIS));
+            }
+            
+            
+            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
+            Slog.i(TAG, "║ Fingerprint: " + Build.FINGERPRINT);
+            Slog.i(TAG, "║ Type: " + Build.TYPE);
+            Slog.i(TAG, "║ Tags: " + Build.TAGS);
+            
+            
+            try {
+                Runtime runtime = Runtime.getRuntime();
+                long maxMem = runtime.maxMemory() / (1024 * 1024);
+                long totalMem = runtime.totalMemory() / (1024 * 1024);
+                long freeMem = runtime.freeMemory() / (1024 * 1024);
+                Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
+                Slog.i(TAG, "║ Max Heap: " + maxMem + " MB");
+                Slog.i(TAG, "║ Total Heap: " + totalMem + " MB");
+                Slog.i(TAG, "║ Free Heap: " + freeMem + " MB");
+                Slog.i(TAG, "║ Used Heap: " + (totalMem - freeMem) + " MB");
+            } catch (Exception e) {
+                Slog.w(TAG, "║ Memory info unavailable: " + e.getMessage());
+            }
+            
+            
+            try {
+                Context context = getContext();
+                if (context != null) {
+                    Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
+                    Slog.i(TAG, "║ Package: " + context.getPackageName());
+                    android.content.pm.PackageInfo pInfo = context.getPackageManager()
+                            .getPackageInfo(context.getPackageName(), 0);
+                    Slog.i(TAG, "║ App Version: " + pInfo.versionName);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        Slog.i(TAG, "║ Version Code: " + pInfo.getLongVersionCode());
+                    } else {
+                        Slog.i(TAG, "║ Version Code: " + pInfo.versionCode);
+                    }
+                }
+            } catch (Exception e) {
+                Slog.w(TAG, "║ App info unavailable: " + e.getMessage());
+            }
+            
+            
+            Slog.i(TAG, "╠══════════════════════════════════════════════════════════════╣");
+            Slog.i(TAG, "║ Timestamp: " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", 
+                    java.util.Locale.getDefault()).format(new java.util.Date()));
+            Slog.i(TAG, "╚══════════════════════════════════════════════════════════════╝");
+            
+        } catch (Exception e) {
+            Slog.e(TAG, "Failed to log device info: " + e.getMessage());
+        }
+    }
+
     @SuppressWarnings("deprecation")
     private static String getProcessName(Context context) {
         int pid = Process.myPid();
@@ -1493,18 +1630,12 @@ public class BlackBoxCore extends ClientConfiguration {
     
     
     public static void installSystemHooks() {
-        Log.e("TS_BOOT", "installSystemHooks start");
         try {
             SimpleCrashFix.installSimpleFix();
             Slog.d(TAG, "System hooks installed successfully");
-        } catch (Throwable e) {
-            // TwinSpace: was Exception-only — an Error from the crash-fix
-            // hooks (e.g. a reflection Error on Android 14/15) escaped
-            // and killed the process before MainActivity. Log and continue.
-            Log.e("TS_BOOT", "installSystemHooks FAILED (continuing): " + e);
+        } catch (Exception e) {
             Slog.e(TAG, "Failed to install system hooks", e);
         }
-        Log.e("TS_BOOT", "installSystemHooks done");
     }
     
     
@@ -1513,53 +1644,18 @@ public class BlackBoxCore extends ClientConfiguration {
             throw new IllegalArgumentException("ClientConfiguration is null!");
         }
 
-        // TwinSpace: hidden-API exemption, in order of preference. (1) The
-        // current LSPosed bypass (6.1) works on Android 15/16; (2) the
-        // native ART lookup; (3) FreeReflection. Each step is guarded so a
-        // failure here never kills the guest process — it only degrades the
-        // hooks that depend on hidden APIs. The old code called the native
-        // path only, which fails on Android 15/16 (stripped libart.so,
-        // FreeReflection capped at API 34) and left every later reflection
-        // call silently returning null.
-        Log.e("TS_BOOT", "setEssentialProperties start api=" + Build.VERSION.SDK_INT);
-        boolean hiddenApiOk = false;
-        try {
-            hiddenApiOk = HiddenApiBypass.addHiddenApiExemptions("L");
-            Log.e("TwinSpaceLaunch", "hiddenApi bypass=" + hiddenApiOk);
-        } catch (Throwable t) {
-            Log.e("TwinSpaceLaunch", "hiddenApi bypass threw: " + t);
-        }
-        // TwinSpace: the native ART lookup is a last resort only, and it is
-        // skipped on API >= 34 — the raw function-pointer call into a
-        // stripped libart.so is the prime native-crash suspect on Android
-        // 14/15, and the LSPosed bypass + FreeReflection cover those APIs.
-        if (!hiddenApiOk && NativeCore.isLoaded() && Build.VERSION.SDK_INT < 34) {
-            try {
-                hiddenApiOk = NativeCore.disableHiddenApi();
-                Log.e("TwinSpaceLaunch", "hiddenApi native=" + hiddenApiOk);
-            } catch (Throwable t) {
-                Log.e("TwinSpaceLaunch", "hiddenApi native threw: " + t);
-            }
-        } else if (!hiddenApiOk) {
-            Log.e("TS_BOOT", "hiddenApi native skipped api=" + Build.VERSION.SDK_INT + " loaded=" + NativeCore.isLoaded());
-        }
-        Log.e("TS_BOOT", "setEssentialProperties hiddenApi done ok=" + hiddenApiOk);
-        if (!hiddenApiOk) {
+        if(!NativeCore.disableHiddenApi()){
             try {
                 Reflection.unseal(context);
-                Log.e("TwinSpaceLaunch", "hiddenApi FreeReflection fallback attempted");
             } catch (Throwable t) {
-                Log.e("TwinSpaceLaunch", "hiddenApi FreeReflection fallback failed: " + t);
                 Slog.w(TAG, "Reflection.unseal failed: " + t.getMessage());
             }
         }
 
-        if (NativeCore.isLoaded()) {
-            try {
-                NativeCore.disableResourceLoading();
-            } catch (Throwable e) {
-                Slog.w(TAG, "Failed to call native resource disabling: " + e.getMessage());
-            }
+        try {
+            NativeCore.disableResourceLoading();
+        } catch (Exception e) {
+            Slog.w(TAG, "Failed to call native resource disabling: " + e.getMessage());
         }
         
         
@@ -1578,11 +1674,47 @@ public class BlackBoxCore extends ClientConfiguration {
             } catch (Exception e) {
                 Slog.w(TAG, "Could not access ResourcesManager overlay field: " + e.getMessage());
             }
-        } catch (Throwable e) {
-            // TwinSpace: widened from Exception — an Error here must not
-            // kill the guest process; doAttachBaseContext logs and continues.
-            Log.e("TwinSpaceLaunch", "setEssentialProperties FAILED: " + e);
+        } catch (Exception e) {
             Slog.w(TAG, "Failed to set essential properties: " + e.getMessage());
+        }
+    }
+    
+    
+    private void initVpnService() {
+        try {
+            
+            if (mClientConfiguration == null || !mClientConfiguration.isUseVpnNetwork()) {
+                Slog.d(TAG, "VPN network mode disabled, using normal network");
+                return;
+            }
+            
+            
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        
+                        Intent vpnIntent = new Intent(getContext(), top.niunaijun.blackbox.proxy.ProxyVpnService.class);
+                        vpnIntent.setAction("android.net.VpnService");
+                        
+                        if (BuildCompat.isOreo()) {
+                            getContext().startForegroundService(vpnIntent);
+                        } else {
+                            getContext().startService(vpnIntent);
+                        }
+                        
+                        Slog.d(TAG, "VPN service started successfully for internet access");
+                    } catch (Exception e) {
+                        Slog.w(TAG, "Failed to start VPN service: " + e.getMessage());
+                        
+                        
+                    }
+                }
+            }, "VPNServiceInit").start();
+            
+        } catch (Exception e) {
+            Slog.w(TAG, "Failed to initialize VPN service: " + e.getMessage());
+            
         }
     }
     
@@ -1593,16 +1725,10 @@ public class BlackBoxCore extends ClientConfiguration {
             Slog.d(TAG, "Ensuring proper initialization order...");
             
             
-            Log.e("TS_BOOT", "NativeCore.init start loaded=" + NativeCore.isLoaded());
             try {
-                if (NativeCore.isLoaded()) {
-                    NativeCore.init(android.os.Build.VERSION.SDK_INT);
-                    Slog.d(TAG, "NativeCore initialized successfully");
-                } else {
-                    Log.e("TwinSpaceLaunch", "NativeCore.init skipped: libblackbox not loaded");
-                }
-            } catch (Throwable e) {
-                Log.e("TwinSpaceLaunch", "NativeCore.init FAILED (continuing degraded): " + e);
+                NativeCore.init(android.os.Build.VERSION.SDK_INT);
+                Slog.d(TAG, "NativeCore initialized successfully");
+            } catch (Exception e) {
                 Slog.w(TAG, "NativeCore initialization failed: " + e.getMessage());
             }
             
@@ -1610,8 +1736,7 @@ public class BlackBoxCore extends ClientConfiguration {
             try {
                 ServiceManager.initBlackManager();
                 Slog.d(TAG, "ServiceManager initialized successfully");
-            } catch (Throwable e) {
-                Log.e("TS_BOOT", "ServiceManager.init FAILED (continuing): " + e);
+            } catch (Exception e) {
                 Slog.w(TAG, "ServiceManager initialization failed: " + e.getMessage());
             }
             
@@ -1619,15 +1744,12 @@ public class BlackBoxCore extends ClientConfiguration {
             try {
                 BActivityThread.hookActivityThread();
                 Slog.d(TAG, "BActivityThread hooks initialized successfully");
-            } catch (Throwable e) {
-                Log.e("TS_BOOT", "BActivityThread.hook FAILED (continuing): " + e);
+            } catch (Exception e) {
                 Slog.w(TAG, "BActivityThread hooks initialization failed: " + e.getMessage());
             }
-
+            
             Slog.d(TAG, "Proper initialization order ensured");
-            Log.e("TS_BOOT", "ensureProperInitialization done");
-        } catch (Throwable e) {
-            Log.e("TS_BOOT", "ensureProperInitialization FAILED: " + e);
+        } catch (Exception e) {
             Slog.e(TAG, "Failed to ensure proper initialization order", e);
         }
     }
@@ -1937,9 +2059,209 @@ public class BlackBoxCore extends ClientConfiguration {
             tryAlternativeServerStartupMethods();
         }
     }
-    // TwinSpace: log upload is deliberately disabled and the code is
-    // gone (sendLogs / LogSendListener / getDeviceInfoString deleted
-    // 2026-11-27 -- zero callers). Crash logs are local only
-    // (CrashMonitor) and are never sent anywhere -- do not re-add a
-    // sendLogs / LogSender path.
+    public interface LogSendListener {
+        void onSuccess();
+        void onFailure(String error);
+    }
+
+    public void sendLogs(String caption, boolean async) {
+        sendLogs(caption, async, null);
+    }
+
+    public void sendLogs(String caption, boolean async, LogSendListener listener) {
+        String chatId = mClientConfiguration != null ? mClientConfiguration.getLogSenderChatId() : null;
+        if (chatId == null || chatId.isEmpty()) return;
+
+        Runnable sendTask = () -> {
+            try {
+                
+                File cacheDir = getContext().getCacheDir();
+                File tempLog = File.createTempFile("crash_log_", ".txt", cacheDir);
+
+
+                String deviceInfo = getDeviceInfoString();
+
+
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tempLog)) {
+                    
+                    String header = "Caption: " + caption + "\n\n" + deviceInfo + "\n\n--- LOGCAT ---\n";
+                    fos.write(header.getBytes("UTF-8"));
+                    
+                    
+                    java.lang.Process process = Runtime.getRuntime().exec("logcat -d -v threadtime");
+                    try (java.io.InputStream in = process.getInputStream()) {
+                        byte[] buffer = new byte[8192];
+                        int len;
+                        while ((len = in.read(buffer)) != -1) {
+                            fos.write(buffer, 0, len);
+                        }
+                    }
+                    fos.flush();
+                }
+                
+                
+                String error = LogSender.send(chatId, tempLog, deviceInfo);
+                if (error != null) {
+                    Slog.e(TAG, "Log upload failed: " + error);
+                    
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                         try {
+                             android.widget.Toast.makeText(getContext(), "Log Upload Failed: " + error, android.widget.Toast.LENGTH_LONG).show();
+                         } catch (Exception e) {}
+                        if (listener != null) {
+                            listener.onFailure(error);
+                        }
+                    });
+                    
+                    
+                    if (getContext() != null) {
+                        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+                        if (nm != null) {
+                            String channelId = getContext().getPackageName() + ".blackbox_core";
+                            Notification.Builder builder;
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                builder = new Notification.Builder(getContext(), channelId);
+                            } else {
+                                builder = new Notification.Builder(getContext());
+                            }
+                            
+                            builder.setSmallIcon(android.R.drawable.stat_notify_error)
+                                   .setContentTitle("BlackBox Log Upload Failed")
+                                   .setContentText(error)
+                                   .setAutoCancel(true);
+                                   
+                            nm.notify(9999, builder.build());
+                        }
+                    }
+                } else {
+                    
+                     new Handler(Looper.getMainLooper()).post(() -> {
+                         try {
+                             android.widget.Toast.makeText(getContext(), "Log Upload Success", android.widget.Toast.LENGTH_SHORT).show();
+                         } catch (Exception e) {}
+                         if (listener != null) {
+                             listener.onSuccess();
+                         }
+                     });
+
+                    
+                    if (getContext() != null) {
+                        NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+                        if (nm != null) {
+                            String channelId = getContext().getPackageName() + ".blackbox_core";
+                            Notification.Builder builder;
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                builder = new Notification.Builder(getContext(), channelId);
+                            } else {
+                                builder = new Notification.Builder(getContext());
+                            }
+
+                            builder.setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                                   .setContentTitle("BlackBox Log Upload")
+                                   .setContentText("Logs sent successfully")
+                                   .setAutoCancel(true);
+
+                            nm.notify(9999, builder.build());
+                        }
+                    }
+                }
+                
+                
+                tempLog.delete();
+            } catch (Exception e) {
+                Slog.e(TAG, "Failed to send logs: " + e.getMessage());
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    if (listener != null) {
+                        listener.onFailure(e.getMessage());
+                    }
+                });
+            }
+        };
+
+        if (async) {
+            new Thread(sendTask).start();
+        } else {
+            sendTask.run();
+        }
+    }
+
+    private String getDeviceInfoString() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            sb.append("DEVICE INFORMATION\n");
+            sb.append("------------------\n");
+            
+            
+            sb.append("Android Version: ").append(Build.VERSION.RELEASE).append("\n");
+            sb.append("SDK Level: ").append(Build.VERSION.SDK_INT).append("\n");
+            sb.append("Build ID: ").append(Build.ID).append("\n");
+            sb.append("Build Display: ").append(Build.DISPLAY).append("\n");
+            
+            
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                sb.append("Security Patch: ").append(Build.VERSION.SECURITY_PATCH).append("\n");
+            }
+            
+            
+            sb.append("Manufacturer: ").append(Build.MANUFACTURER).append("\n");
+            sb.append("Brand: ").append(Build.BRAND).append("\n");
+            sb.append("Model: ").append(Build.MODEL).append("\n");
+            sb.append("Device: ").append(Build.DEVICE).append("\n");
+            sb.append("Product: ").append(Build.PRODUCT).append("\n");
+            sb.append("Board: ").append(Build.BOARD).append("\n");
+            sb.append("Hardware: ").append(Build.HARDWARE).append("\n");
+            
+            
+            sb.append("Supported ABIs: ").append(String.join(", ", Build.SUPPORTED_ABIS)).append("\n");
+            if (Build.SUPPORTED_32_BIT_ABIS.length > 0) {
+                sb.append("32-bit ABIs: ").append(String.join(", ", Build.SUPPORTED_32_BIT_ABIS)).append("\n");
+            }
+            if (Build.SUPPORTED_64_BIT_ABIS.length > 0) {
+                sb.append("64-bit ABIs: ").append(String.join(", ", Build.SUPPORTED_64_BIT_ABIS)).append("\n");
+            }
+            
+
+
+
+            
+            try {
+                Runtime runtime = Runtime.getRuntime();
+                long maxMem = runtime.maxMemory() / (1024 * 1024);
+                long totalMem = runtime.totalMemory() / (1024 * 1024);
+                long freeMem = runtime.freeMemory() / (1024 * 1024);
+                sb.append("Max Heap: ").append(maxMem).append(" MB\n");
+                sb.append("Total Heap: ").append(totalMem).append(" MB\n");
+                sb.append("Free Heap: ").append(freeMem).append(" MB\n");
+                sb.append("Used Heap: ").append(totalMem - freeMem).append(" MB\n");
+            } catch (Exception e) {
+                sb.append("Memory info unavailable: ").append(e.getMessage()).append("\n");
+            }
+            
+            
+            try {
+                Context context = getContext();
+                if (context != null) {
+                    sb.append("Package: ").append(context.getPackageName()).append("\n");
+                    android.content.pm.PackageInfo pInfo = context.getPackageManager()
+                            .getPackageInfo(context.getPackageName(), 0);
+                    sb.append("App Version: ").append(pInfo.versionName).append("\n");
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        sb.append("Version Code: ").append(pInfo.getLongVersionCode()).append("\n");
+                    } else {
+                        sb.append("Version Code: ").append(pInfo.versionCode).append("\n");
+                    }
+                }
+            } catch (Exception e) {
+                sb.append("App info unavailable: ").append(e.getMessage()).append("\n");
+            }
+            
+            
+            sb.append("Timestamp: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", 
+                    java.util.Locale.getDefault()).format(new java.util.Date())).append("\n");
+            
+        } catch (Exception e) {
+            sb.append("Failed to build device info: ").append(e.getMessage());
+        }
+        return sb.toString();
+    }
 }

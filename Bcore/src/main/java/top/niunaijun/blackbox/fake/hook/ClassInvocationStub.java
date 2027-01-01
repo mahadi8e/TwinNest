@@ -117,22 +117,17 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
         if (methodHook == null || !methodHook.isEnable()) {
             try {
                 return method.invoke(mBase, args);
-            } catch (java.lang.reflect.InvocationTargetException e) {
-                throw e.getCause() != null ? e.getCause() : e;
+            } catch (Throwable e) {
+                throw e.getCause();
             }
         }
 
-        try {
-            Object result = methodHook.beforeHook(mBase, method, args);
-            if (result != null) {
-                return result;
-            }
-            result = methodHook.hook(mBase, method, args);
-            return methodHook.afterHook(result);
-        } catch (java.lang.reflect.InvocationTargetException e) {
-            // Match the unhooked path: preserve the actual framework exception,
-            // rather than triggering an UndeclaredThrowableException wrapper.
-            throw e.getCause() != null ? e.getCause() : e;
+        Object result = methodHook.beforeHook(mBase, method, args);
+        if (result != null) {
+            return result;
         }
+        result = methodHook.hook(mBase, method, args);
+        result = methodHook.afterHook(result);
+        return result;
     }
 }

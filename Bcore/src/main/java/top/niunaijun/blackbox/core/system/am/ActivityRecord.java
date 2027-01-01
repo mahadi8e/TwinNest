@@ -21,10 +21,6 @@ public class ActivityRecord extends Binder {
     public boolean finished;
     public ProcessRecord processRecord;
 
-    public boolean isUsable() {
-        return !finished && token != null && processRecord != null && processRecord.hasLiveClient();
-    }
-
     public static ActivityRecord create(Intent intent, ActivityInfo info, IBinder resultTo, int userId) {
         ActivityRecord record = new ActivityRecord();
         record.intent = intent;

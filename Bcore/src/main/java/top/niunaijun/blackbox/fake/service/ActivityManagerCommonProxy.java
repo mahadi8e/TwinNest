@@ -7,7 +7,6 @@ import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
-import android.provider.Settings;
 
 import java.io.File;
 import java.lang.reflect.Method;
@@ -20,7 +19,6 @@ import top.niunaijun.blackbox.fake.provider.FileProviderHandler;
 import top.niunaijun.blackbox.utils.ComponentUtils;
 import top.niunaijun.blackbox.utils.MethodParameterUtils;
 import top.niunaijun.blackbox.utils.Slog;
-import top.niunaijun.blackbox.utils.PermissionTrace;
 import top.niunaijun.blackbox.utils.compat.BuildCompat;
 import top.niunaijun.blackbox.utils.compat.StartActivityCompat;
 
@@ -37,34 +35,9 @@ public class ActivityManagerCommonProxy {
             MethodParameterUtils.replaceFirstAppPkg(args);
             Intent intent = getIntent(args);
             Slog.d(TAG, "Hook in : " + intent);
-            if (intent == null) return method.invoke(who, args);
+            assert intent != null;
             
             
-            // The permission controller belongs to Android, never to a Space.
-            // Preserve its real result token and requested permissions.
-            if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())) {
-                // OEM overloads can differ; diagnostic extraction must not prevent
-                // Android from receiving the original permission request.
-                try {
-                    PermissionTrace.request(intent, StartActivityCompat.getResultTo(args), StartActivityCompat.getRequestCode(args));
-                } catch (RuntimeException diagnosticFailure) {
-                    PermissionTrace.stage(intent, "controller argument layout unavailable");
-                }
-                try {
-                    Object result = method.invoke(who, args);
-                    android.util.Log.i(PermissionTrace.TAG, "controller launch result=" + result);
-                    return result;
-                } catch (java.lang.reflect.InvocationTargetException e) {
-                    Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    android.util.Log.w(PermissionTrace.TAG, "controller launch failed: " + cause.getClass().getSimpleName());
-                    throw cause;
-                }
-            }
-            // Settings for the current guest must operate on the real shared host.
-            // Notification settings use a package extra rather than a package URI.
-            if (redirectOwnPermissionSettings(intent)) {
-                return method.invoke(who, args);
-            }
             if (intent.getParcelableExtra("_B_|_target_") != null) {
                 return method.invoke(who, args);
             }
@@ -137,37 +110,6 @@ public class ActivityManagerCommonProxy {
             return 0;
         }
 
-        private boolean redirectOwnPermissionSettings(Intent intent) {
-            String action = intent.getAction();
-            if (action == null) return false;
-            switch (action) {
-                case Settings.ACTION_APPLICATION_DETAILS_SETTINGS:
-                case Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION:
-                case Settings.ACTION_MANAGE_OVERLAY_PERMISSION:
-                case Settings.ACTION_APP_NOTIFICATION_SETTINGS:
-                case Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS:
-                case Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS:
-                case Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT:
-                    break;
-                default:
-                    return false;
-            }
-            String guest = BActivityThread.getAppPackageName();
-            if (!SharedPermissionIdentity.isCurrentGuest(guest)) return false;
-            boolean changed = false;
-            if (("package:" + guest).equals(intent.getDataString())) {
-                intent.setData(Uri.parse("package:" + BlackBoxCore.getHostPkg()));
-                changed = true;
-            }
-            if (guest.equals(intent.getStringExtra(Settings.EXTRA_APP_PACKAGE))) {
-                intent.putExtra(Settings.EXTRA_APP_PACKAGE, BlackBoxCore.getHostPkg());
-                changed = true;
-            }
-            // Never fabricate a grant, change a different app's target, or discard
-            // Android's actual activity result. Only the user can change access.
-            return changed;
-        }
-
         private Intent getIntent(Object[] args) {
             int index;
             if (BuildCompat.isR()) {
@@ -175,8 +117,7 @@ public class ActivityManagerCommonProxy {
             } else {
                 index = 2;
             }
-            if (args == null) return null;
-            if (index < args.length && args[index] instanceof Intent) {
+            if (args[index] instanceof Intent) {
                 return (Intent) args[index];
             }
             for (Object arg : args) {

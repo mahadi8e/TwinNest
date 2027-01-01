@@ -40,7 +40,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 
 import black.android.app.ActivityThreadAppBindDataContext;
 import black.android.app.BRActivity;
@@ -212,19 +211,8 @@ public class BActivityThread extends IBActivityThread.Stub {
         try {
             service = (Service) classLoader.loadClass(serviceInfo.name).newInstance();
         } catch (ClassNotFoundException e) {
-            // TwinSpace, 2026-11-28 (TS_BOOT): a GMS service that
-            // cannot be loaded silently kills Google sign-in -- the
-            // authenticator (GoogleAccountAuthenticatorService) is
-            // created here, and a null return means onServiceConnected
-            // never fires, so addAccount just retries forever. Log the
-            // failure loudly instead of only Slog.w, so the log shows
-            // WHY the class could not be loaded (wrong class loader?
-            // split missing?).
-            Log.e("TS_BOOT", "createService loadClass FAILED service=" + serviceInfo.name
-                    + " pkg=" + serviceInfo.packageName
-                    + " boundPkg=" + (mBoundApplication != null && mBoundApplication.appInfo != null ? mBoundApplication.appInfo.packageName : "null")
-                    + " classLoader=" + classLoader, e);
-            if (serviceInfo.name.contains("google.android.gms") ||
+            
+            if (serviceInfo.name.contains("google.android.gms") || 
                 serviceInfo.name.contains("google.android.location")) {
                 Slog.w(TAG, "Google Play Services class not found, skipping: " + serviceInfo.name);
                 return null;
@@ -234,8 +222,6 @@ public class BActivityThread extends IBActivityThread.Stub {
                     + ": " + e.toString());
             return null;
         } catch (Exception e) {
-            Log.e("TS_BOOT", "createService instantiate FAILED service=" + serviceInfo.name
-                    + " pkg=" + serviceInfo.packageName, e);
             e.printStackTrace();
             Slog.e(TAG, "Unable to instantiate service " + serviceInfo.name
                     + ": " + e.toString());
@@ -260,12 +246,8 @@ public class BActivityThread extends IBActivityThread.Stub {
             service.onCreate();
             return service;
         } catch (Exception e) {
-            // TwinSpace, 2026-11-28 (TS_BOOT): same silent-kill as
-            // above -- if the GMS authenticator's onCreate throws, the
-            // service is dropped and sign-in never connects. Log it.
-            Log.e("TS_BOOT", "createService onCreate FAILED service=" + serviceInfo.name
-                    + " pkg=" + serviceInfo.packageName, e);
-            if (serviceInfo.name.contains("google.android.gms") ||
+            
+            if (serviceInfo.name.contains("google.android.gms") || 
                 serviceInfo.name.contains("google.android.location")) {
                 Slog.w(TAG, "Google Play Services service creation failed, skipping: " + serviceInfo.name);
                 return null;
@@ -332,32 +314,23 @@ public class BActivityThread extends IBActivityThread.Stub {
     }
 
     public void bindApplication(final String packageName, final String processName) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            handleBindApplication(packageName, processName);
-            return;
-        }
-        final ConditionVariable completed = new ConditionVariable();
-        final AtomicReference<Throwable> failure = new AtomicReference<>();
-        boolean posted = BlackBoxCore.get().getHandler().post(() -> {
-            try {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            final ConditionVariable conditionVariable = new ConditionVariable();
+            BlackBoxCore.get().getHandler().post(() -> {
+                
+                Object bindData = createBindApplicationData(packageName, processName);
                 handleBindApplication(packageName, processName);
-            } catch (Throwable t) {
-                failure.set(t);
-            } finally {
-                // On failed initialization the Binder caller must not hang forever.
-                completed.open();
-            }
-        });
-        if (!posted) {
-            throw new IllegalStateException("Guest main looper is shutting down");
+                conditionVariable.open();
+            });
+            conditionVariable.block();
+        } else {
+            
+            Object bindData = createBindApplicationData(packageName, processName);
+            handleBindApplication(packageName, processName);
         }
-        completed.block();
-        Throwable error = failure.get();
-        if (error instanceof Error) throw (Error) error;
-        if (error instanceof RuntimeException) throw (RuntimeException) error;
-        if (error != null) throw new IllegalStateException("Guest initialization failed", error);
     }
-
+    
+    
     private Object createBindApplicationData(String packageName, String processName) {
         try {
             
@@ -382,47 +355,6 @@ public class BActivityThread extends IBActivityThread.Stub {
         }
     }
 
-    /**
-     * TwinSpace, 2026-11-28 (TS_BOOT): GMS crashes opening its flags
-     * database ("Failed criticalPathFlagRefreshReceiver") because
-     * android.database.sqlite.SQLiteGlobal.getDefaultSyncMode() falls
-     * through to Resources.getSystem().getString(
-     * R.string.db_default_sync_mode), which throws
-     * ArrayIndexOutOfBoundsException (length=0, index=0) in a guest
-     * process. The GMS process dies, so the authenticator's
-     * addAccount -- which IS reached now -- never returns a result
-     * and sign-in just retries forever.
-     *
-     * SQLiteGlobal has a public static volatile field
-     * sDefaultSyncMode; when it is non-null, getDefaultSyncMode()
-     * returns it immediately and never touches Resources. Setting it
-     * to "FULL" is exactly the framework's own default (the comment
-     * in getDefaultSyncMode says "Use the FULL synchronous mode for
-     * system processes by default", and db_default_sync_mode is
-     * "FULL"). It is a @hide field, so it is set by reflection --
-     * the hidden-API bypass is already active by the time a guest
-     * binds. Idempotent: only set when still null, so a value the
-     * system already chose is never overridden. Runs before the
-     * guest Application.onCreate, so GMS never hits the broken path.
-     * The same field also short-circuits getWALSyncMode().
-     */
-    private static void fixSqliteDefaultSyncMode() {
-        try {
-            Class<?> clazz = Class.forName("android.database.sqlite.SQLiteGlobal");
-            java.lang.reflect.Field field = clazz.getDeclaredField("sDefaultSyncMode");
-            field.setAccessible(true);
-            Object current = field.get(null);
-            if (current == null) {
-                field.set(null, "FULL");
-                Log.e("TS_BOOT", "fixSqliteDefaultSyncMode set sDefaultSyncMode=FULL");
-            } else {
-                Log.e("TS_BOOT", "fixSqliteDefaultSyncMode already set to " + current);
-            }
-        } catch (Throwable e) {
-            Log.e("TS_BOOT", "fixSqliteDefaultSyncMode FAILED", e);
-        }
-    }
-
     public synchronized void handleBindApplication(String packageName, String processName) {
         if (isInit())
             return;
@@ -431,34 +363,8 @@ public class BActivityThread extends IBActivityThread.Stub {
         } catch (Throwable ignored) {
         }
 
-        Log.e("TwinSpaceLaunch", "bind pkg=" + packageName + " process=" + processName + " user=" + BActivityThread.getUserId());
-        Log.e("TS_BOOT", "handleBindApplication start pkg=" + packageName + " process=" + processName + " user=" + BActivityThread.getUserId());
-        // TwinSpace, 2026-11-28: GMS dies opening its flags database
-        // ("Failed criticalPathFlagRefreshReceiver") because
-        // SQLiteGlobal.getDefaultSyncMode() falls through to
-        // Resources.getSystem().getString(R.string.db_default_sync_mode),
-        // which throws ArrayIndexOutOfBoundsException in a guest
-        // process -- so the authenticator's addAccount never returns
-        // and sign-in just retries forever. Set the default first.
-        fixSqliteDefaultSyncMode();
         PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, PackageManager.GET_PROVIDERS, BActivityThread.getUserId());
-        // TwinSpace: a null packageInfo (virtual user never created/persisted)
-        // used to NPE on the next line, killing the guest before any UI.
-        // Fail with a clear message instead.
-        if (packageInfo == null || packageInfo.applicationInfo == null) {
-            Log.e("TwinSpaceLaunch", "bind FAILED: no packageInfo for pkg=" + packageName + " user=" + BActivityThread.getUserId() + " (virtual user missing? re-clone the app)");
-            Log.e("TS_BOOT", "handleBindApplication FAILED: no packageInfo for pkg=" + packageName + " user=" + BActivityThread.getUserId());
-            throw new RuntimeException("guest package not installed for user: " + packageName);
-        }
         ApplicationInfo applicationInfo = packageInfo.applicationInfo;
-        // TwinSpace, 2026-11-28 (TS_BOOT): the guest class loader is
-        // built from this ApplicationInfo (sourceDir + splitSourceDirs
-        // + nativeLibraryDir). Log it so a bad split on the dex path
-        // can be seen in logcat when the guest dies at launch.
-        Log.e("TS_BOOT", "handleBindApplication pkg=" + packageName + " process=" + processName
-                + " sourceDir=" + applicationInfo.sourceDir
-                + " nativeLibraryDir=" + applicationInfo.nativeLibraryDir
-                + " splitSourceDirs=" + Arrays.toString(applicationInfo.splitSourceDirs));
         if (packageInfo.providers == null) {
             packageInfo.providers = new ProviderInfo[]{};
         }
@@ -467,15 +373,6 @@ public class BActivityThread extends IBActivityThread.Stub {
         Object boundApplication = BRActivityThread.get(BlackBoxCore.mainThread()).mBoundApplication();
 
         Context packageContext = createPackageContext(applicationInfo);
-        // Report package flags without reading or logging a device identifier.
-        if ("com.android.vending".equals(packageName) || "com.google.android.gms".equals(packageName)) {
-            int appFlags = applicationInfo.flags;
-            Log.e("TS_BOOT", "handleBindApplication pkg=" + packageName
-                    + " flags=" + appFlags
-                    + " FLAG_SYSTEM=" + ((appFlags & ApplicationInfo.FLAG_SYSTEM) != 0)
-                    + " FLAG_UPDATED_SYSTEM_APP=" + ((appFlags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0)
-                    + " (flags&129)=" + (appFlags & 129));
-        }
         Object loadedApk = BRContextImpl.get(packageContext).mPackageInfo();
         BRLoadedApk.get(loadedApk)._set_mSecurityViolation(false);
         
@@ -502,23 +399,9 @@ public class BActivityThread extends IBActivityThread.Stub {
             BRCompatibility.get().setTargetSdkVersion(applicationInfo.targetSdkVersion);
         }
 
-        // TwinSpace: both native steps are guarded — a failure must degrade
-        // the guest, not kill it before Application.onCreate.
-        try {
-            if (NativeCore.isLoaded()) {
-                NativeCore.init(Build.VERSION.SDK_INT);
-            } else {
-                Log.e("TwinSpaceLaunch", "bind: NativeCore.init skipped, libblackbox not loaded");
-            }
-        } catch (Throwable t) {
-            Log.e("TwinSpaceLaunch", "bind: NativeCore.init FAILED (continuing degraded): " + t);
-        }
+        NativeCore.init(Build.VERSION.SDK_INT);
         assert packageContext != null;
-        try {
-            IOCore.get().enableRedirect(packageContext);
-        } catch (Throwable t) {
-            Log.e("TwinSpaceLaunch", "bind: IOCore.enableRedirect FAILED (continuing degraded): " + t);
-        }
+        IOCore.get().enableRedirect(packageContext);
 
         AppBindData bindData = new AppBindData();
         bindData.appInfo = applicationInfo;
@@ -592,18 +475,11 @@ public class BActivityThread extends IBActivityThread.Stub {
             installProviders(mInitialApplication, bindData.processName, bindData.providers);
 
             onBeforeApplicationOnCreate(packageName, processName, application);
-            // TwinSpace, 2026-11-28 (TS_BOOT): if the guest dies here,
-            // the "before" line is the last TS_BOOT line before the
-            // crash; the "after" line proves onCreate returned.
-            Log.e("TS_BOOT", "handleBindApplication calling Application.onCreate pkg=" + packageName + " app=" + application.getClass().getName());
             AppInstrumentation.get().callApplicationOnCreate(application);
-            Log.e("TS_BOOT", "handleBindApplication Application.onCreate returned pkg=" + packageName);
             onAfterApplicationOnCreate(packageName, processName, application);
-            Log.e("TS_BOOT", "handleBindApplication done pkg=" + packageName + " process=" + processName);
 
             HookManager.get().checkEnv(HCallbackProxy.class);
         } catch (Exception e) {
-            Log.e("TS_BOOT", "handleBindApplication FAILED pkg=" + packageName + " process=" + processName, e);
             Slog.e(TAG, "Critical error in handleBindApplication", e);
             throw new RuntimeException("Unable to makeApplication", e);
         }
@@ -760,36 +636,12 @@ public class BActivityThread extends IBActivityThread.Stub {
             
             String sourceDir = appInfo.sourceDir;
             if (sourceDir != null) {
-
-
-
-
-                StringBuilder dexPath = new StringBuilder(sourceDir);
-                String[] splits = appInfo.splitSourceDirs;
-                if (splits != null) {
-                    for (String split : splits) {
-                        if (split != null) {
-                            dexPath.append(java.io.File.pathSeparator).append(split);
-                        }
-                    }
-                }
-                // TwinSpace, 2026-11-28 (TS_BOOT): trace the guest
-                // class loader -- a bad split on the dex path or a bad
-                // nativeLibraryDir kills the guest before Application.
-                Log.e("TS_BOOT", "getClassLoader pkg=" + appInfo.packageName
-                        + " dexPath=" + dexPath
-                        + " nativeLibraryDir=" + appInfo.nativeLibraryDir
-                        + " splits=" + Arrays.toString(splits));
-                ClassLoader cl = new dalvik.system.PathClassLoader(dexPath.toString(),
-                        appInfo.nativeLibraryDir, ClassLoader.getSystemClassLoader());
-                Log.e("TS_BOOT", "getClassLoader done pkg=" + appInfo.packageName);
-                return cl;
+                return new dalvik.system.PathClassLoader(sourceDir, ClassLoader.getSystemClassLoader());
             }
             
             
             return ClassLoader.getSystemClassLoader();
         } catch (Exception e) {
-            Log.e("TS_BOOT", "getClassLoader FAILED pkg=" + appInfo.packageName, e);
             Slog.w(TAG, "Error getting class loader: " + e.getMessage());
             return ClassLoader.getSystemClassLoader();
         }
@@ -1044,32 +896,16 @@ public class BActivityThread extends IBActivityThread.Stub {
         try {
             for (ProviderInfo providerInfo : providers) {
                 try {
-                    // TwinSpace, 2026-11-29: install a provider ONLY
-                    // when its declared process matches THIS process.
-                    // The old condition also installed every
-                    // default-process provider (providerInfo.processName
-                    // == package name) into EVERY guest process, so
-                    // Play Store's main-process providers
-                    // (CachedPackageContentProvider,
-                    // SecurityHubContentProvider) ran inside
-                    // com.android.vending:background and threw
-                    // ClassCastException (svl -> awjt). Real Android
-                    // installs a provider at bind only when
-                    // providerInfo.processName equals the current
-                    // process name. Multiprocess providers are NOT
-                    // installed eagerly (they load on demand).
-                    if (processName != null && processName.equals(providerInfo.processName)) {
+                    if (processName.equals(providerInfo.processName) ||
+                            providerInfo.processName.equals(context.getPackageName()) || providerInfo.multiprocess) {
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
-                        Log.e("TS_BOOT", "installProviders installed provider=" + providerInfo.name + " process=" + processName);
-                    } else {
-                        Log.e("TS_BOOT", "installProviders SKIPPED provider=" + providerInfo.name + " providerProcess=" + providerInfo.processName + " currentProcess=" + processName + (providerInfo.multiprocess ? " multiprocess" : ""));
                     }
                 } catch (SecurityException se) {
                     Slog.w(TAG, "SecurityException installing provider " + providerInfo.name + ": " + se.getMessage());
-
+                    
                 } catch (Throwable t) {
                     Slog.w(TAG, "Error installing provider " + providerInfo.name + ": " + t.getMessage());
-
+                    
                 }
             }
         } finally {
@@ -1189,23 +1025,11 @@ public class BActivityThread extends IBActivityThread.Stub {
                         Slog.w(TAG, "Skipping anti-detect ContentProvider: " + providerInfo.name);
                         continue;
                     }
-                    // TwinSpace, 2026-11-29: install a provider ONLY
-                    // when its declared process matches THIS process.
-                    // (Same reason as installProvidersWithErrorHandling:
-                    // default-process providers were installed into
-                    // every guest process and crashed the background
-                    // process. Multiprocess providers are NOT installed
-                    // eagerly -- they load on demand.)
-                    if (processName != null && processName.equals(providerInfo.processName)) {
+                    if (processName.equals(providerInfo.processName) ||
+                            providerInfo.processName.equals(context.getPackageName()) || providerInfo.multiprocess) {
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
-                        Log.e("TS_BOOT", "installProviders installed provider=" + providerInfo.name + " process=" + processName);
-                    } else {
-                        Log.e("TS_BOOT", "installProviders SKIPPED provider=" + providerInfo.name + " providerProcess=" + providerInfo.processName + " currentProcess=" + processName + (providerInfo.multiprocess ? " multiprocess" : ""));
                     }
-                } catch (Throwable t) {
-                    // TwinSpace: was an empty catch — a failing provider
-                    // install was invisible. Log it; other providers still run.
-                    Log.e("TwinSpaceLaunch", "bind: provider install FAILED " + providerInfo.name + ": " + t);
+                } catch (Throwable ignored) {
                 }
             }
         } finally {

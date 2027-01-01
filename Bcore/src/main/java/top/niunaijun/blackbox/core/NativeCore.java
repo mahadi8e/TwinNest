@@ -21,38 +21,12 @@ import top.niunaijun.blackbox.utils.Slog;
 public class NativeCore {
     public static final String TAG = "NativeCore";
 
-    // TwinSpace: true only if libblackbox.so actually loaded. A missing or
-    // broken native lib must never kill the guest process with an
-    // UnsatisfiedLinkError from this static initializer — callers check
-    // isLoaded() and degrade instead (BlackBoxCore, BActivityThread, IOCore).
-    private static boolean sLoaded = false;
-
-    public static boolean isLoaded() {
-        return sLoaded;
-    }
-
     static {
-        Log.e("TS_BOOT", "NativeCore.loadLibrary start");
-        try {
-            System.loadLibrary("blackbox");
-            sLoaded = true;
-            Log.e("TS_BOOT", "NativeCore.loadLibrary done");
-        } catch (Throwable t) {
-            Log.e("TS_BOOT", "NativeCore.loadLibrary FAILED: " + t);
-            Log.e("TwinSpaceLaunch", "NativeCore: libblackbox failed to load, native hooks disabled: " + t);
-            sLoaded = false;
-        }
+
+        System.loadLibrary("blackbox");
     }
 
     public static native void init(int apiLevel);
-
-    // TwinSpace, 2026-11-27: install the __system_property_get hook
-    // (VirtualSpoof). Called explicitly, only in guest (clone)
-    // processes, after init() -- never from a native constructor, never
-    // in the main or :black server process. packageName is the guest
-    // app's package (may be null); Google packages get only the gsm.*
-    // carrier spoof and see the real device identity.
-    public static native void installVirtualSpoof(String packageName);
 
     public static native void enableIO();
 
@@ -78,6 +52,12 @@ public class NativeCore {
             if (origCallingUid == BlackBoxCore.getHostUid()) {
                 
                 String appPackageName = BlackBoxCore.getAppPackageName();
+                if (appPackageName != null && appPackageName.equals("com.google.android.gms")){
+                    
+                }
+                
+                
+                
                 if (appPackageName != null && appPackageName.equals("com.google.android.webview")){
                     return Process.myUid();
                 }

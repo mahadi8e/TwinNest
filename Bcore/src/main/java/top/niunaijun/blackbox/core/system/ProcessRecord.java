@@ -15,8 +15,8 @@ import top.niunaijun.blackbox.proxy.ProxyManifest;
 public class ProcessRecord extends Binder {
     public final ApplicationInfo info;
     final public String processName;
-    public volatile IBActivityThread bActivityThread;
-    public volatile IInterface appThread;
+    public IBActivityThread bActivityThread;
+    public IInterface appThread;
     public int uid;
     public int pid;
     public int buid;
@@ -29,21 +29,6 @@ public class ProcessRecord extends Binder {
     public ProcessRecord(ApplicationInfo info, String processName) {
         this.info = info;
         this.processName = processName;
-    }
-
-    /** An existing record is reusable only while both client endpoints are live. */
-    public boolean hasLiveClient() {
-        IBActivityThread client = bActivityThread;
-        IInterface application = appThread;
-        if (client == null || application == null) return false;
-        try {
-            android.os.IBinder clientBinder = client.asBinder();
-            android.os.IBinder applicationBinder = application.asBinder();
-            return clientBinder != null && applicationBinder != null &&
-                    clientBinder.isBinderAlive() && applicationBinder.isBinderAlive();
-        } catch (RuntimeException ignored) {
-            return false;
-        }
     }
 
     public int getCallingBUid() {

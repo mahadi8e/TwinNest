@@ -5,7 +5,6 @@ import android.net.wifi.WifiInfo;
 import android.util.Log;
 
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 
 import black.android.net.wifi.BRIWifiManagerStub;
 import black.android.net.wifi.BRWifiInfo;
@@ -40,17 +39,10 @@ public class IWifiManagerProxy extends BinderInvocationStub {
 
     @ProxyMethod("getConnectionInfo")
     public static class GetConnectionInfo extends MethodHook {
-
+        
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             WifiInfo wifiInfo = (WifiInfo) method.invoke(who, args);
-            // TwinSpace, 2026-11-27: the framework may return null when
-            // Wi-Fi is off/disconnected. Dereferencing it below (to fake
-            // the BSSID/SSID) threw NullPointerException in the guest.
-            // Return null, exactly as the real call would.
-            if (wifiInfo == null) {
-                return null;
-            }
             BRWifiInfo.get(wifiInfo)._set_mBSSID("ac:62:5a:82:65:c4");
             BRWifiInfo.get(wifiInfo)._set_mMacAddress("ac:62:5a:82:65:c4");
             BRWifiInfo.get(wifiInfo)._set_mWifiSsid(BRWifiSsid.get().createFromAsciiEncoded("BlackBox_Wifi"));
@@ -75,19 +67,6 @@ public class IWifiManagerProxy extends BinderInvocationStub {
                 rs = rs | intSlice;
             }
             return rs;
-        }
-    }
-
-    @ProxyMethod("getScanResults")
-    public static class GetScanResults extends MethodHook {
-        @Override
-        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            // TwinSpace: block nearby Wi-Fi scanning in clones. Return no
-            // networks, so the real Wi-Fi networks around the phone (which
-            // reveal its real location) cannot be seen or used to locate
-            // the clone. The connected Wi-Fi is already faked
-            // (BlackBox_Wifi) by GetConnectionInfo above.
-            return new ArrayList<>();
         }
     }
 }

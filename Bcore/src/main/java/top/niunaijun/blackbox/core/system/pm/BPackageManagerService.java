@@ -21,9 +21,6 @@ import android.text.TextUtils;
 import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -63,9 +60,6 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     final Map<String, BPackageSettings> mPackages = mSettings.mPackages;
     final Object mInstallLock = new Object();
-    // Preserve broadcast order, with no worker left running between bursts.
-    private final ThreadPoolExecutor packageChanges = new ThreadPoolExecutor(
-            0, 1, 10L, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
 
     public static BPackageManagerService get() {
         return sService;
@@ -85,42 +79,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         @Override
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
-            if (!Intent.ACTION_PACKAGE_ADDED.equals(action) && !Intent.ACTION_PACKAGE_REMOVED.equals(action)) return;
-            if (Intent.ACTION_PACKAGE_REMOVED.equals(action)
-                    && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
-            Uri data = intent.getData();
-            if (data == null || !"package".equals(data.getScheme())) return;
-            String name = data.getSchemeSpecificPart();
-            if (TextUtils.isEmpty(name)) return;
-            // Serialize package refresh with installs, off the main thread.
-            PendingResult pending = goAsync();
-            packageChanges.execute(() -> {
-                try {
-                    refreshHostPackage(name);
-                } finally {
-                    pending.finish();
+            if (!TextUtils.isEmpty(action)) {
+                if ("android.intent.action.PACKAGE_ADDED".equals(action) || "android.intent.action.PACKAGE_REMOVED".equals(action)) {
+                    mSettings.scanPackage();
                 }
-            });
+            }
         }
     };
-
-    private void refreshHostPackage(String name) {
-        synchronized (mInstallLock) {
-            boolean available;
-            synchronized (mPackages) {
-                BPackageSettings prior = mPackages.get(name);
-                if (prior == null || !prior.installOption.isFlag(InstallOption.FLAG_SYSTEM)) return;
-                mSettings.scanPackage(name);
-                BPackageSettings current = mPackages.get(name);
-                if (current == prior) return;
-                mComponentResolver.removeAllComponents(prior.pkg);
-                available = current != null;
-                if (available) mComponentResolver.addAllComponents(current.pkg);
-            }
-            if (available) onPackageInstalled(name, BUserHandle.USER_ALL);
-            else onPackageUninstalled(name, true, BUserHandle.USER_ALL);
-        }
-    }
 
     @Override
     public ApplicationInfo getApplicationInfo(String packageName, int flags, int userId) {
@@ -643,20 +608,6 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     }
 
     @Override
-    public String[] getInstalledPackageNames(int userId) {
-        if (!sUserManager.exists(userId)) return new String[0];
-        synchronized (mPackages) {
-            // Same membership test as isInstalled, without per-app Binder requests
-            // or constructing full ApplicationInfo objects.
-            List<String> names = new ArrayList<>(mPackages.size());
-            for (Map.Entry<String, BPackageSettings> entry : mPackages.entrySet()) {
-                if (entry.getValue().getInstalled(userId)) names.add(entry.getKey());
-            }
-            return names.toArray(new String[0]);
-        }
-    }
-
-    @Override
     public List<InstalledPackage> getInstalledPackagesAsUser(int userId) {
         if (!sUserManager.exists(userId)) return Collections.emptyList();
         synchronized (mPackages) {
@@ -756,15 +707,12 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return result.installError("install apk error.");
             }
             synchronized (mPackages) {
-                BPackageSettings prior = mPackages.get(aPackage.packageName);
                 bPackageSettings.setInstalled(true, userId);
-                if (!bPackageSettings.save()) return result.installError("Cannot save package settings.");
-                mSettings.scanPackage(aPackage.packageName);
-                BPackageSettings current = mPackages.get(aPackage.packageName);
-                if (current == null || current == prior) return result.installError("Cannot refresh package settings.");
-                if (prior != null) mComponentResolver.removeAllComponents(prior.pkg);
-                mComponentResolver.addAllComponents(current.pkg);
+                bPackageSettings.save();
             }
+            mComponentResolver.removeAllComponents(bPackageSettings.pkg);
+            mComponentResolver.addAllComponents(bPackageSettings.pkg);
+            mSettings.scanPackage(aPackage.packageName);
             onPackageInstalled(bPackageSettings.pkg.packageName, userId);
             return result;
         } catch (Throwable t) {
