@@ -1,0 +1,90 @@
+name: Clean NewBlackbox Android 16 runtime
+
+on:
+  push:
+    branches: [codex/clean-newblackbox]
+    paths:
+      - '.github/workflows/clean-newblackbox-runtime.yml'
+      - 'tools/android-lab/clean_engine_runtime.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LAB_RUNNER: ${{ runner.environment }}
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact tested engine build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53188377602" | jq -e '
+            .conclusion == "success" and .head_sha == "c591effe5f7ffd921fb1247cd6307d30358ec708" and .head_branch == "codex/clean-newblackbox"'
+          git diff --exit-code c591effe5f7ffd921fb1247cd6307d30358ec708 HEAD -- app Bcore black-reflection compiler build.gradle settings.gradle gradle tools/permission-probe
+      - uses: actions/download-artifact@v4
+        with:
+          name: TwinNest-clean-NewBlackbox-debug
+          github-token: ${{ github.token }}
+          run-id: 53188377602
+          path: ${{ runner.temp }}/twin-runtime
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Boot disposable API 36 emulator and test owned probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$LAB_RUNNER" == github-hosted ]]
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/twin-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-36;google_apis_playstore;x86_64'
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          sdkmanager --install 'platform-tools' 'emulator' 'build-tools;36.0.0' "$image" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -c 1500 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          mapfile -t hosts < <(find "$RUNNER_TEMP/twin-runtime" -type f -name 'TwinSpace_*debug.apk')
+          mapfile -t probes < <(find "$RUNNER_TEMP/twin-runtime" -type f -name 'TwinNest-Permission-Probe.apk')
+          [[ ${#hosts[@]} == 1 && ${#probes[@]} == 1 ]]
+          apksigner verify "${hosts[0]}"
+          apksigner verify "${probes[0]}"
+          aapt dump badging "${hosts[0]}" | grep "^package: name='com.twinspace.cloner' versionCode='412'"
+          aapt dump badging "${probes[0]}" | grep "^package: name='com.twinnest.permissionprobe'"
+          sha256sum "${hosts[0]}" "${probes[0]}"
+          avdmanager create avd --force --name twin --path "$ANDROID_AVD_HOME/twin.avd" --package "$image" --device pixel_6 <<< no
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/twin.avd" > "$ANDROID_AVD_HOME/twin.ini"
+          adb start-server
+          emulator -avd twin -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
+          boot=0
+          for i in {1..100}; do
+            kill -0 "$pid" 2>/dev/null || { tail -20 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            boot=$(timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            [[ "$boot" == 1 ]] && break
+            sleep 3
+          done
+          [[ "$boot" == 1 && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell getprop ro.product.cpu.abilist | grep arm64-v8a
+          adb install --no-streaming --abi arm64-v8a "${hosts[0]}"
+          adb install --no-streaming "${probes[0]}"
+          adb logcat -c
+          python3 -B tools/android-lab/clean_engine_runtime.py
