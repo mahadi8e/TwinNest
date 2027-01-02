@@ -1,0 +1,71 @@
+name: VirtuAndroid Android 16 startup diagnosis
+on:
+  push:
+    branches: [codex/virtuandroid-diagnostic]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VirtuAndroid-standalone-debug-lab
+          run-id: 53247179056
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/va-apks
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Android 16 native x86_64 emulator smoke test
+        env:
+          LAB_RUNNER: ${{ runner.environment }}
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -euo pipefail
+          [[ "$LAB_RUNNER" == github-hosted ]]
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/va-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-36;google_apis_playstore;x86_64'
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          sdkmanager --install 'platform-tools' 'emulator' "$image"
+          avdmanager create avd --force --name va --path "$ANDROID_AVD_HOME/va.avd" --package "$image" --device pixel_6 <<< no
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/va.avd" > "$ANDROID_AVD_HOME/va.ini"
+          adb start-server
+          emulator -avd va -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
+          boot=0
+          for i in {1..100}; do
+            kill -0 "$pid" 2>/dev/null || { tail -20 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            boot=$(timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            [[ "$boot" == 1 ]] && break
+            sleep 3
+          done
+          [[ "$boot" == 1 && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install --no-streaming --abi x86_64 "$RUNNER_TEMP/va-apks/VirtuAndroid-upstream-debug.apk"
+          adb install --no-streaming "$RUNNER_TEMP/va-apks/TwinNest-Permission-Probe.apk"
+          adb logcat -c
+          result=0
+          python3 -B tools/virtuandroid-lab/runtime.py || result=$?
+          uid=$(adb shell pm list packages -U io.va.exposed64 | sed -n 's/^package:io\.va\.exposed64 uid:\([0-9]*\).*$/\1/p' | tr -d '\r')
+          [[ "$uid" =~ ^[0-9]+$ ]]
+          echo "Host-only crash stack from disposable emulator"
+          adb logcat -d --uid="$uid" -b crash -v threadtime | tail -n 120
+          exit "$result"
