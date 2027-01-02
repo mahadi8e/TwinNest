@@ -1,0 +1,157 @@
+name: VirtuAndroid API 36 permission-cache startup fix
+
+on:
+  push:
+    branches: [codex/virtuandroid-startup-fix]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: virtuandroid/VirtuAndroid
+          ref: 06ca38b925d3d038cdfabee25cce7196ca03e00d
+          submodules: recursive
+          path: upstream-virtuandroid
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install available Android 16 SDK and upstream native tools
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+          sdkmanager --channel=3 --install 'ndk;29.0.14206865' 'cmake;3.31.6'
+      - name: Set API 36 build-only configuration for Android 16 lab
+        working-directory: upstream-virtuandroid
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ('app/build.gradle.kts', 'virtual-core/build.gradle.kts', 'shared-helper/build.gradle.kts', 'xposed-core/build.gradle.kts'):
+              p = Path(name)
+              s = p.read_text().replace('compileSdk = 37', 'compileSdk = 36').replace('targetSdk = 37', 'targetSdk = 36').replace('release(37)', 'release(36)')
+              p.write_text(s)
+          # API 36-compatible AndroidX Core; retain normal AAR metadata validation.
+          shared = Path('shared-helper/build.gradle.kts')
+          shared.write_text(shared.read_text().replace('androidx.core:core-ktx:1.19.0', 'androidx.core:core-ktx:1.17.0'))
+          root = Path('build.gradle.kts')
+          root.write_text(root.read_text() + '\nallprojects {\n    configurations.configureEach {\n        resolutionStrategy.force("androidx.core:core:1.17.0", "androidx.core:core-ktx:1.17.0")\n    }\n}\n')
+          launcher = Path('launcher/build.gradle')
+          launcher.write_text(launcher.read_text().replace('compileSdkVersion 35', 'compileSdkVersion 36'))
+          # Upstream pinned the official 9.5.0 binary checksum but pointed at the all ZIP.
+          # https://gradle.org/release-checksums/ confirms this SHA-256 is for -bin.
+          wrapper = Path('gradle/wrapper/gradle-wrapper.properties')
+          original = wrapper.read_text()
+          assert 'distributionSha256Sum=553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746' in original
+          assert 'gradle-9.5.0-all.zip' in original
+          wrapper.write_text(original.replace('gradle-9.5.0-all.zip', 'gradle-9.5.0-bin.zip'))
+          PY
+          git diff -- '*.gradle.kts' '*.gradle' gradle/wrapper/gradle-wrapper.properties
+      - name: Apply reviewed permission-cache startup patch
+        working-directory: upstream-virtuandroid
+        run: |
+          set -euo pipefail
+          git apply --check ../tools/virtuandroid-lab/permission-cache.patch
+          git apply ../tools/virtuandroid-lab/permission-cache.patch
+      - name: Build patched engine and run permission-cache regression tests
+        working-directory: upstream-virtuandroid
+        run: |
+          git rev-parse HEAD
+          git submodule status --recursive
+          ./gradlew :app:assembleDebug :virtual-core:testDebugUnitTest --no-daemon --max-workers=4 --stacktrace
+      - name: Build owned permission probe
+        run: bash tools/permission-probe/build.sh
+      - name: Verify and stage both APKs
+        run: |
+          set -euo pipefail
+          mapfile -t apk < <(find upstream-virtuandroid/app/build/outputs/apk/debug -name '*.apk' -type f)
+          [[ ${#apk[@]} == 1 ]]
+          mkdir -p "$RUNNER_TEMP/va-apks"
+          cp "${apk[0]}" "$RUNNER_TEMP/va-apks/VirtuAndroid-startup-fix-debug.apk"
+          cp tools/permission-probe/out/TwinNest-Permission-Probe.apk "$RUNNER_TEMP/va-apks/"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$RUNNER_TEMP/va-apks/VirtuAndroid-startup-fix-debug.apk"
+          printf '%s\n' 'Source: https://github.com/virtuandroid/VirtuAndroid/tree/06ca38b925d3d038cdfabee25cce7196ca03e00d' 'Upstream GPL-3.0 engine; API 36 build configuration and permission-cache startup fix. Non-commercial evaluation only; see upstream terms.' > "$RUNNER_TEMP/va-apks/SOURCE.txt"
+          cp upstream-virtuandroid/LICENSE "$RUNNER_TEMP/va-apks/LICENSE-VirtuAndroid"
+          git -C upstream-virtuandroid diff -- '*.gradle.kts' '*.gradle' gradle/wrapper/gradle-wrapper.properties > "$RUNNER_TEMP/va-apks/build-config.patch"
+          cp tools/virtuandroid-lab/permission-cache.patch "$RUNNER_TEMP/va-apks/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VirtuAndroid-startup-fix-debug-lab
+          path: ${{ runner.temp }}/va-apks/
+          if-no-files-found: error
+  runtime:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: VirtuAndroid-startup-fix-debug-lab
+          path: ${{ runner.temp }}/va-apks
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Android 16 native x86_64 emulator smoke test
+        env:
+          LAB_RUNNER: ${{ runner.environment }}
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -euo pipefail
+          [[ "$LAB_RUNNER" == github-hosted ]]
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/va-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-36;google_apis_playstore;x86_64'
+          test -c /dev/kvm
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          sdkmanager --install 'platform-tools' 'emulator' "$image"
+          avdmanager create avd --force --name va --path "$ANDROID_AVD_HOME/va.avd" --package "$image" --device pixel_6 <<< no
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/va.avd" > "$ANDROID_AVD_HOME/va.ini"
+          adb start-server
+          emulator -avd va -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
+          boot=0
+          for i in {1..100}; do
+            kill -0 "$pid" 2>/dev/null || { tail -20 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            boot=$(timeout 6 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            [[ "$boot" == 1 ]] && break
+            sleep 3
+          done
+          [[ "$boot" == 1 && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install --no-streaming --abi x86_64 "$RUNNER_TEMP/va-apks/VirtuAndroid-startup-fix-debug.apk"
+          adb install --no-streaming "$RUNNER_TEMP/va-apks/TwinNest-Permission-Probe.apk"
+          adb logcat -c
+          result=0
+          python3 -B tools/virtuandroid-lab/runtime.py || result=$?
+          uid=$(adb shell pm list packages -U io.va.exposed64 | sed -n 's/^package:io\.va\.exposed64 uid:\([0-9]*\).*$/\1/p' | tr -d '\r')
+          [[ "$uid" =~ ^[0-9]+$ ]]
+          if [[ "$result" != 0 ]]; then
+            echo "Host-only crash stack from disposable emulator"
+            adb logcat -d --uid="$uid" -b crash -v threadtime | head -n 240 || true
+          fi
+          exit "$result"
