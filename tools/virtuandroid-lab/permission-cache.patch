@@ -1,3 +1,21 @@
+diff --git a/virtual-core/src/main/java/com/lody/virtual/client/hook/proxies/am/MethodProxies.java b/virtual-core/src/main/java/com/lody/virtual/client/hook/proxies/am/MethodProxies.java
+index c3bf573..861c1b6 100644
+--- a/virtual-core/src/main/java/com/lody/virtual/client/hook/proxies/am/MethodProxies.java
++++ b/virtual-core/src/main/java/com/lody/virtual/client/hook/proxies/am/MethodProxies.java
+@@ -1093,6 +1093,13 @@ class MethodProxies {
+             return "getRunningAppProcesses";
+         }
+ 
++        // Server identity checks must inspect the actual OS process list.
++        // Virtual process names and UIDs are for guests only.
++        @Override
++        public boolean isEnable() {
++            return isAppProcess();
++        }
++
+         @Override
+         public synchronized Object call(Object who, Method method, Object... args) throws Throwable {
+             List<ActivityManager.RunningAppProcessInfo> infoList = (List<ActivityManager.RunningAppProcessInfo>) method
 diff --git a/virtual-core/src/main/java/com/lody/virtual/helper/utils/LockedOperation.java b/virtual-core/src/main/java/com/lody/virtual/helper/utils/LockedOperation.java
 index 070313a..cc2d117 100644
 --- a/virtual-core/src/main/java/com/lody/virtual/helper/utils/LockedOperation.java
@@ -12,6 +30,44 @@ index 070313a..cc2d117 100644
          }
      }
  
+diff --git a/virtual-core/src/main/java/com/lody/virtual/server/am/VActivityManagerService.kt b/virtual-core/src/main/java/com/lody/virtual/server/am/VActivityManagerService.kt
+index 9e320fd..6ba9854 100644
+--- a/virtual-core/src/main/java/com/lody/virtual/server/am/VActivityManagerService.kt
++++ b/virtual-core/src/main/java/com/lody/virtual/server/am/VActivityManagerService.kt
+@@ -17,6 +17,7 @@ import android.content.pm.PackageManager
+ import android.content.pm.ProviderInfo
+ import android.content.pm.ServiceInfo
+ import android.net.Uri
++import android.os.Binder
+ import android.os.Build
+ import android.os.Bundle
+ import android.os.Handler
+@@ -194,12 +195,20 @@ object VActivityManagerService : IActivityManager.Stub() {
+ 
+ 
+     private fun getMainProcess(): ActivityManager.RunningAppProcessInfo? {
+-        runCatching {
+-            // runningAppProcesses is not spoofable
+-            // TODO cache until death?
+-            return am.runningAppProcesses.firstOrNull { it.processName == "${VirtualCore.get().hostPkg}:main" }
++        // Query OS process metadata as the server; restore Binder identity before
++        // making any authorization decision about the original caller.
++        val identity = Binder.clearCallingIdentity()
++        try {
++            val expectedName = VirtualCore.get().mainProcessName
++            return am.runningAppProcesses?.firstOrNull {
++                it.uid == Process.myUid() && it.processName == expectedName
++            }
++        } catch (e: Exception) {
++            Timber.w(e, "Unable to resolve trusted host main process")
++            return null
++        } finally {
++            Binder.restoreCallingIdentity(identity)
+         }
+-        return null
+     }
+ 
+     fun getMainPid(): Int? {
 diff --git a/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionCache.kt b/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionCache.kt
 index 7da1219..2f9183d 100644
 --- a/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionCache.kt
@@ -162,6 +218,38 @@ index 59cbf3e..6d30583 100644
          }
      }
  
+diff --git a/virtual-core/src/main/java/com/lody/virtual/server/security/StorageSandbox.kt b/virtual-core/src/main/java/com/lody/virtual/server/security/StorageSandbox.kt
+index fd31880..17c87e0 100644
+--- a/virtual-core/src/main/java/com/lody/virtual/server/security/StorageSandbox.kt
++++ b/virtual-core/src/main/java/com/lody/virtual/server/security/StorageSandbox.kt
+@@ -238,16 +238,19 @@ class StorageSandbox {
+             }
+ 
+             val best = bestDown ?:
+-            // Then check if any rules applies to parent directories
+-            // e.g. Rule: /data/app applicable to /data
++            // For ancestors, choose the nearest descendant rule. At identical
++            // depth prefer a block rather than an arbitrary map iteration order.
+             ruleList.directories.entries.filter {
+                 it.key.startsWith(realPath)
+-            }.maxByOrNull {
+-                realPath.commonPrefixWith(it.key)
+-            } ?: return false
+-
+-            // Blocks only apply to itself and subdirectories
+-            val blocked = (best.value and BLOCK == BLOCK) && path.length >= best.key.length
++            }.minWithOrNull(compareBy<Map.Entry<String, Int>>(
++                { it.key.count { c -> c == '/' } },
++                { if (it.value and BLOCK == BLOCK) 0 else 1 },
++                { it.key }
++            )) ?: return false
++
++            // Match the canonical slash-terminated path, including the exact
++            // blocked directory when the caller omits its trailing slash.
++            val blocked = (best.value and BLOCK == BLOCK) && realPath.startsWith(best.key)
+ 
+             return !blocked && (best.value and flag == flag)
+         }
 diff --git a/virtual-core/src/test/java/com/lody/virtual/server/permission/PermissionFileParserTest.kt b/virtual-core/src/test/java/com/lody/virtual/server/permission/PermissionFileParserTest.kt
 new file mode 100644
 index 0000000..7cd6a56
@@ -205,3 +293,42 @@ index 0000000..7cd6a56
 +        PermissionFileParser().read(ByteArrayInputStream("<invalid/>".toByteArray()))
 +    }
 +}
+diff --git a/virtual-core/src/test/java/com/lody/virtual/server/security/StorageSandboxTest.kt b/virtual-core/src/test/java/com/lody/virtual/server/security/StorageSandboxTest.kt
+index d673221..36ec980 100644
+--- a/virtual-core/src/test/java/com/lody/virtual/server/security/StorageSandboxTest.kt
++++ b/virtual-core/src/test/java/com/lody/virtual/server/security/StorageSandboxTest.kt
+@@ -17,13 +17,13 @@ private fun sandbox(vararg ops: Op): StorageSandbox.RuleList =
+ 
+ private fun StorageSandbox.RuleList.assertAllowed(vararg paths: String) =
+     paths.forEach {
+-        val redirectPath = StorageSandbox.getRedirectPath(it, emptyMap())
++        val redirectPath = StorageSandbox.getRedirectPath(it, emptyMap()) ?: it
+         assertTrue("Expected ALLOWED: '$it'", StorageSandbox.isPathAllowed(redirectPath, this))
+     }
+ 
+ private fun StorageSandbox.RuleList.assertDenied(vararg paths: String) =
+     paths.forEach {
+-        val redirectPath = StorageSandbox.getRedirectPath(it, emptyMap())
++        val redirectPath = StorageSandbox.getRedirectPath(it, emptyMap()) ?: it
+         assertFalse("Expected DENIED: '$it'", StorageSandbox.isPathAllowed(redirectPath, this))
+     }
+ 
+@@ -271,6 +271,18 @@ class StorageSandboxTest {
+         rules.assertDenied("/z/", "/z/x", "/")
+     }
+ 
++    @Test
++    fun exactBlockOverridesAllowWithoutTrailingSlash() {
++        val rules = sandbox(allow("/a/"), block("/a/"))
++        rules.assertDenied("/a", "/a/", "/a/file")
++    }
++
++    @Test
++    fun equalDepthAncestorRulesDenyRegardlessOfOrder() {
++        sandbox(allow("/a/"), block("/z/")).assertDenied("/")
++        sandbox(block("/z/"), allow("/a/")).assertDenied("/")
++    }
++
+     @Test
+     fun multiple_orderNotImportant() {
+         sandbox(allow("/a/"), block("/a/")).assertDenied("/a/", "/a/x")
