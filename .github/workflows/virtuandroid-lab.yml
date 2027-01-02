@@ -29,10 +29,23 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install upstream-required Android SDK, CMake and NDK
+      - name: Install available Android 16 SDK and upstream native tools
         run: |
-          sdkmanager --install 'platforms;android-35' 'platforms;android-37' 'build-tools;35.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865' 'cmake;3.31.6'
-      - name: Build pristine upstream debug APK
+          set -euo pipefail
+          sdkmanager --install 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+          sdkmanager --channel=3 --install 'ndk;29.0.14206865' 'cmake;3.31.6'
+      - name: Set API 36 build-only configuration for Android 16 lab
+        working-directory: upstream-virtuandroid
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ('app/build.gradle.kts', 'virtual-core/build.gradle.kts', 'shared-helper/build.gradle.kts', 'xposed-core/build.gradle.kts'):
+              p = Path(name)
+              s = p.read_text().replace('compileSdk = 37', 'compileSdk = 36').replace('targetSdk = 37', 'targetSdk = 36').replace('release(37)', 'release(36)')
+              p.write_text(s)
+          PY
+          git diff -- '*.gradle.kts'
+      - name: Build upstream engine with API 36 build configuration
         working-directory: upstream-virtuandroid
         run: |
           git rev-parse HEAD
@@ -49,8 +62,9 @@ jobs:
           cp "${apk[0]}" "$RUNNER_TEMP/va-apks/VirtuAndroid-upstream-debug.apk"
           cp tools/permission-probe/out/TwinNest-Permission-Probe.apk "$RUNNER_TEMP/va-apks/"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$RUNNER_TEMP/va-apks/VirtuAndroid-upstream-debug.apk"
-          printf '%s\n' 'Source: https://github.com/virtuandroid/VirtuAndroid/tree/06ca38b925d3d038cdfabee25cce7196ca03e00d' 'Unmodified upstream GPL-3.0 project; non-commercial evaluation only; see upstream terms.' > "$RUNNER_TEMP/va-apks/SOURCE.txt"
+          printf '%s\n' 'Source: https://github.com/virtuandroid/VirtuAndroid/tree/06ca38b925d3d038cdfabee25cce7196ca03e00d' 'Upstream GPL-3.0 engine; API 36 build-configuration patch only. Non-commercial evaluation only; see upstream terms.' > "$RUNNER_TEMP/va-apks/SOURCE.txt"
           cp upstream-virtuandroid/LICENSE "$RUNNER_TEMP/va-apks/LICENSE-VirtuAndroid"
+          git -C upstream-virtuandroid diff -- '*.gradle.kts' > "$RUNNER_TEMP/va-apks/build-config.patch"
       - uses: actions/upload-artifact@v4
         with:
           name: VirtuAndroid-standalone-debug-lab
