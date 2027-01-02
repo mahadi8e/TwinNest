@@ -43,6 +43,13 @@ jobs:
               p = Path(name)
               s = p.read_text().replace('compileSdk = 37', 'compileSdk = 36').replace('targetSdk = 37', 'targetSdk = 36').replace('release(37)', 'release(36)')
               p.write_text(s)
+          # API 36-compatible AndroidX Core; retain normal AAR metadata validation.
+          shared = Path('shared-helper/build.gradle.kts')
+          shared.write_text(shared.read_text().replace('androidx.core:core-ktx:1.19.0', 'androidx.core:core-ktx:1.17.0'))
+          root = Path('build.gradle.kts')
+          root.write_text(root.read_text() + '\nallprojects {\n    configurations.configureEach {\n        resolutionStrategy.force("androidx.core:core:1.17.0", "androidx.core:core-ktx:1.17.0")\n    }\n}\n')
+          launcher = Path('launcher/build.gradle')
+          launcher.write_text(launcher.read_text().replace('compileSdkVersion 35', 'compileSdkVersion 36'))
           # Upstream pinned the official 9.5.0 binary checksum but pointed at the all ZIP.
           # https://gradle.org/release-checksums/ confirms this SHA-256 is for -bin.
           wrapper = Path('gradle/wrapper/gradle-wrapper.properties')
@@ -51,7 +58,7 @@ jobs:
           assert 'gradle-9.5.0-all.zip' in original
           wrapper.write_text(original.replace('gradle-9.5.0-all.zip', 'gradle-9.5.0-bin.zip'))
           PY
-          git diff -- '*.gradle.kts' gradle/wrapper/gradle-wrapper.properties
+          git diff -- '*.gradle.kts' '*.gradle' gradle/wrapper/gradle-wrapper.properties
       - name: Build upstream engine with API 36 build configuration
         working-directory: upstream-virtuandroid
         run: |
@@ -71,7 +78,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$RUNNER_TEMP/va-apks/VirtuAndroid-upstream-debug.apk"
           printf '%s\n' 'Source: https://github.com/virtuandroid/VirtuAndroid/tree/06ca38b925d3d038cdfabee25cce7196ca03e00d' 'Upstream GPL-3.0 engine; API 36 build-configuration patch only. Non-commercial evaluation only; see upstream terms.' > "$RUNNER_TEMP/va-apks/SOURCE.txt"
           cp upstream-virtuandroid/LICENSE "$RUNNER_TEMP/va-apks/LICENSE-VirtuAndroid"
-          git -C upstream-virtuandroid diff -- '*.gradle.kts' gradle/wrapper/gradle-wrapper.properties > "$RUNNER_TEMP/va-apks/build-config.patch"
+          git -C upstream-virtuandroid diff -- '*.gradle.kts' '*.gradle' gradle/wrapper/gradle-wrapper.properties > "$RUNNER_TEMP/va-apks/build-config.patch"
       - uses: actions/upload-artifact@v4
         with:
           name: VirtuAndroid-standalone-debug-lab
