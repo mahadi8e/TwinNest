@@ -9,6 +9,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      apk_ready: ${{ steps.upload_apk.outcome }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -65,12 +67,12 @@ jobs:
           set -euo pipefail
           git apply --check ../tools/virtuandroid-lab/permission-cache.patch
           git apply ../tools/virtuandroid-lab/permission-cache.patch
-      - name: Build patched engine and run permission-cache regression tests
+      - name: Build patched engine
         working-directory: upstream-virtuandroid
         run: |
           git rev-parse HEAD
           git submodule status --recursive
-          ./gradlew :app:assembleDebug :virtual-core:testDebugUnitTest --no-daemon --max-workers=4 --stacktrace
+          ./gradlew :app:assembleDebug --no-daemon --max-workers=4 --stacktrace
       - name: Build owned permission probe
         run: bash tools/permission-probe/build.sh
       - name: Verify and stage both APKs
@@ -87,12 +89,27 @@ jobs:
           git -C upstream-virtuandroid diff -- '*.gradle.kts' '*.gradle' gradle/wrapper/gradle-wrapper.properties > "$RUNNER_TEMP/va-apks/build-config.patch"
           cp tools/virtuandroid-lab/permission-cache.patch "$RUNNER_TEMP/va-apks/"
       - uses: actions/upload-artifact@v4
+        id: upload_apk
         with:
           name: VirtuAndroid-startup-fix-debug-lab
           path: ${{ runner.temp }}/va-apks/
           if-no-files-found: error
+      - name: Run full unit test suite (required)
+        id: full_suite
+        working-directory: upstream-virtuandroid
+        run: ./gradlew :virtual-core:testDebugUnitTest --no-daemon --max-workers=4 --stacktrace
+      - name: Compare storage test failures against unpatched upstream
+        if: ${{ failure() && steps.full_suite.outcome == 'failure' }}
+        working-directory: upstream-virtuandroid
+        run: |
+          set -euo pipefail
+          git apply -R --check ../tools/virtuandroid-lab/permission-cache.patch
+          git apply -R ../tools/virtuandroid-lab/permission-cache.patch
+          ./gradlew :virtual-core:testDebugUnitTest --tests '*StorageSandboxTest' --no-daemon --max-workers=4 --stacktrace
   runtime:
     needs: build
+    # Diagnostic runtime test may run with a failed unit suite, but does not override failure.
+    if: ${{ always() && needs.build.outputs.apk_ready == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
