@@ -1,0 +1,207 @@
+diff --git a/virtual-core/src/main/java/com/lody/virtual/helper/utils/LockedOperation.java b/virtual-core/src/main/java/com/lody/virtual/helper/utils/LockedOperation.java
+index 070313a..cc2d117 100644
+--- a/virtual-core/src/main/java/com/lody/virtual/helper/utils/LockedOperation.java
++++ b/virtual-core/src/main/java/com/lody/virtual/helper/utils/LockedOperation.java
+@@ -113,8 +113,8 @@ public abstract class LockedOperation {
+      */
+     private synchronized void ensureLoaded(final FileChannel channel) {
+         if (file.lastModified() > fileLastRead) {
+-            fileLastRead = System.currentTimeMillis();
+             load(channel);
++            fileLastRead = System.currentTimeMillis();
+         }
+     }
+ 
+diff --git a/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionCache.kt b/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionCache.kt
+index 7da1219..2f9183d 100644
+--- a/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionCache.kt
++++ b/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionCache.kt
+@@ -17,7 +17,7 @@ import java.nio.channels.FileChannel
+  */
+ internal class PermissionCache(file: File?, private val parser: PermissionFileParser) :
+     LockedOperation(file) {
+-    private var cache: PersistentMap<Int, AppPermissions>? = null
++    private var cache: PersistentMap<Int, AppPermissions> = persistentHashMapOf()
+ 
+     override fun load(channel: FileChannel?) {
+         try {
+@@ -25,7 +25,8 @@ internal class PermissionCache(file: File?, private val parser: PermissionFilePa
+             val result = parser.read(Channels.newInputStream(channel)).toPersistentMap()
+             cache = result
+         } catch (e: Exception) {
+-            Timber.e(e, "Could not read permissions file")
++            // Never overwrite a nonempty malformed file with an empty map.
++            throw IllegalStateException("Could not read permissions file", e)
+         }
+     }
+ 
+@@ -57,7 +58,7 @@ internal class PermissionCache(file: File?, private val parser: PermissionFilePa
+      */
+     fun <T> read(uid: Int, operation: (AppPermissions?) -> T?): T? {
+         return read {
+-            val permissions = cache!![uid]
++            val permissions = cache[uid]
+             operation.invoke(permissions)
+         }
+     }
+@@ -71,7 +72,7 @@ internal class PermissionCache(file: File?, private val parser: PermissionFilePa
+         operation: (AppPermissions) -> Boolean
+     ): Boolean {
+         return update<Boolean> {
+-            val permissions = cache!![uid] ?: throw RuntimeException(
++            val permissions = cache[uid] ?: throw RuntimeException(
+                 String.format(
+                     "Permissions for user %d not found", uid
+                 )
+@@ -80,7 +81,7 @@ internal class PermissionCache(file: File?, private val parser: PermissionFilePa
+         }
+     }
+ 
+-    fun readAll(): Map<Int, AppPermissions>? {
++    fun readAll(): Map<Int, AppPermissions> {
+         return cache
+     }
+ 
+@@ -88,7 +89,7 @@ internal class PermissionCache(file: File?, private val parser: PermissionFilePa
+      * Perform an update operation on entire permission cache
+      */
+     @Synchronized
+-    fun update(operation: (PersistentMap<Int, AppPermissions>?) -> PersistentMap<Int, AppPermissions>?) {
++    fun update(operation: (PersistentMap<Int, AppPermissions>) -> PersistentMap<Int, AppPermissions>) {
+         requirePermissionToManageAll()
+ 
+         update<Any?> {
+diff --git a/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionFileParser.kt b/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionFileParser.kt
+index 039c312..add386c 100644
+--- a/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionFileParser.kt
++++ b/virtual-core/src/main/java/com/lody/virtual/server/permission/PermissionFileParser.kt
+@@ -44,11 +44,15 @@ class PermissionFileParser {
+     @Throws(IOException::class, SAXException::class)
+     fun read(fileStream: InputStream): Map<Int, AppPermissions> {
+         val permissions = HashMap<Int, AppPermissions>()
+-        val bytes = ByteArray(fileStream.available())
+-        fileStream.read(bytes)
++        // available() is not the length of a channel-backed stream.
++        val bytes = fileStream.readBytes()
++        if (bytes.isEmpty()) return emptyMap()
+         val byteStream = ByteArrayInputStream(bytes)
+-        // Parse from byte stream to avoid automatically closing the file stream
++        // Parse from byte stream to avoid automatically closing the file stream.
+         val doc = documentBuilder.parse(byteStream)
++        require(doc.documentElement?.tagName == "permissions") {
++            "Invalid permission cache root"
++        }
+ 
+         val appsList = doc.getElementsByTagName("app")
+         for (i in 0..<appsList.length) {
+diff --git a/virtual-core/src/main/java/com/lody/virtual/server/permission/VPermissionService.kt b/virtual-core/src/main/java/com/lody/virtual/server/permission/VPermissionService.kt
+index 59cbf3e..6d30583 100644
+--- a/virtual-core/src/main/java/com/lody/virtual/server/permission/VPermissionService.kt
++++ b/virtual-core/src/main/java/com/lody/virtual/server/permission/VPermissionService.kt
+@@ -42,10 +42,10 @@ object VPermissionService : IVPermissionManager.Stub() {
+         permissionCache.init()
+ 
+         // Reset granted once status from all runtime permissions
+-        permissionCache.update { permissions: PersistentMap<Int, AppPermissions>? ->
++        permissionCache.update { permissions: PersistentMap<Int, AppPermissions> ->
+             // Iterate on all virtual apps' permissions
+ 
+-            permissions!!.values.forEach { appPermissions: AppPermissions? ->
++            permissions.values.forEach { appPermissions: AppPermissions? ->
+                 appPermissions!!.getAllPermissions(RuntimePermission::class.java)
+                     .forEach { (_: String?, permission: RuntimePermission?) ->
+                         if (permission!!.isGrantedOnce) {
+@@ -74,7 +74,7 @@ object VPermissionService : IVPermissionManager.Stub() {
+      * @return @permission for @uid, or `null` if not declared.
+      */
+     fun getPermission(permission: String?, uid: Int): Permission? {
+-        return getAppPermissions(uid)!!.getPermission(permission)
++        return getAppPermissions(uid)?.getPermission(permission)
+     }
+ 
+     fun getDeclaredPermission(permission: String): Pair<Int, InstallPermission>? {
+@@ -93,7 +93,7 @@ object VPermissionService : IVPermissionManager.Stub() {
+      * @return @permission for @uid, or `null` if not declared.
+      */
+     fun <T : Permission> getPermission(permission: String?, uid: Int, type: Class<T>): T? {
+-        return getAppPermissions(uid)!!.getPermission(permission) as? T
++        return getAppPermissions(uid)?.getPermission(permission) as? T
+     }
+ 
+     /**
+@@ -103,7 +103,7 @@ object VPermissionService : IVPermissionManager.Stub() {
+     inline fun <reified T : Permission> getPermission(
+         permission: String?, uid: Int,
+     ): T? {
+-        return getAppPermissions(uid)!!.getPermission<T?>(permission)
++        return getAppPermissions(uid)?.getPermission<T?>(permission)
+     }
+ 
+     /**
+@@ -112,10 +112,10 @@ object VPermissionService : IVPermissionManager.Stub() {
+     override fun initPermissionsForUid(uid: Int, pkg: VPackage) {
+         SecurityUtils.enforceCallingUid(uid)
+ 
+-        permissionCache.update { permissions: PersistentMap<Int, AppPermissions>? ->
++        permissionCache.update { permissions: PersistentMap<Int, AppPermissions> ->
+             val set = pkg.requestedPermissions.toSet()
+             val appPermissions = createAppPermissions(uid, set, pkg.permissions)
+-            permissions?.putting(uid, appPermissions)
++            permissions.putting(uid, appPermissions)
+         }
+     }
+ 
+@@ -125,8 +125,8 @@ object VPermissionService : IVPermissionManager.Stub() {
+     override fun removePermissionsForUid(uid: Int) {
+         SecurityUtils.enforceCallingUid(uid)
+ 
+-        permissionCache.update { permissions: PersistentMap<Int, AppPermissions>? ->
+-            permissions?.removing(uid)
++        permissionCache.update { permissions: PersistentMap<Int, AppPermissions> ->
++            permissions.removing(uid)
+         }
+     }
+ 
+diff --git a/virtual-core/src/test/java/com/lody/virtual/server/permission/PermissionFileParserTest.kt b/virtual-core/src/test/java/com/lody/virtual/server/permission/PermissionFileParserTest.kt
+new file mode 100644
+index 0000000..7cd6a56
+--- /dev/null
++++ b/virtual-core/src/test/java/com/lody/virtual/server/permission/PermissionFileParserTest.kt
+@@ -0,0 +1,37 @@
++package com.lody.virtual.server.permission
++
++import java.io.ByteArrayInputStream
++import java.io.ByteArrayOutputStream
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class PermissionFileParserTest {
++    @Test
++    fun emptyFileStartsWithNoGrants() {
++        assertTrue(PermissionFileParser().read(ByteArrayInputStream(byteArrayOf())).isEmpty())
++    }
++
++    @Test
++    fun readsStreamEvenWhenAvailableReturnsZero() {
++        val input = object : ByteArrayInputStream(
++            "<permissions><app uid=\"123\"/></permissions>".toByteArray()
++        ) {
++            override fun available(): Int = 0
++        }
++        assertEquals(setOf(123), PermissionFileParser().read(input).keys)
++    }
++
++    @Test
++    fun emptyCacheRoundTrips() {
++        val parser = PermissionFileParser()
++        val out = ByteArrayOutputStream()
++        parser.write(emptyMap(), out)
++        assertTrue(parser.read(ByteArrayInputStream(out.toByteArray())).isEmpty())
++    }
++
++    @Test(expected = IllegalArgumentException::class)
++    fun unexpectedRootIsRejected() {
++        PermissionFileParser().read(ByteArrayInputStream("<invalid/>".toByteArray()))
++    }
++}
